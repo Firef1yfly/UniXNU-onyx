@@ -1424,3 +1424,36 @@ log when the hold is placed below a module and the console driver never runs.
 
 The practical rule that replaces the old one: to read anything after
 `GraphicsConsoleDxe`, the firmware must either freeze before it or draw with `GOP`.
+
+## Round recorded 2026-11-29 05:23Z: the colour report answered half the question
+
+Image `1270a1e5` carries patch `0021` and was booted with its three control records
+(`ladder-20261129T052345Z.json`). The panel stayed **light blue** for the whole run
+and the device spent **59.302 s** away from fastboot against a **35.126..36.175 s**
+control range - 23.127 s more than a plain restart.
+
+Both halves matter and neither is usable alone:
+
+- The timeline says the pre-boot module **ran** and cost about 24 s. A module that
+  never dispatched cannot add time.
+- The panel says nothing was painted, so `StartApplication` **never returned** to
+  reach the report at its end.
+
+Which leaves two facts that this build cannot separate: the hang is inside the
+application that `StartImage` started, or the hand-off fails somewhere before that
+call - the volume scan, the section read, or `LoadImage`. `0022` separates them by
+painting cyan immediately before `StartImage`: cyan on the panel means the buffer
+loaded and the next call is the start, and a panel still blue means the hand-off
+never got that far. The reading table is pre-registered in
+`docs/bringup/aboutstart-20261129.json`.
+
+Two properties of this channel are worth keeping in mind, because both were paid
+for:
+
+- **It is a pair, not a colour.** A colour without the timeline cannot tell "ran and
+  hung" from "never ran"; the timeline without the colour cannot tell which step was
+  reached. Every reading from here on is a colour plus the away-from-fastboot time
+  against the three controls.
+- **The report cannot be a log.** Everything `DEBUG` writes after module 58 is drawn
+  into a buffer the console driver no longer displays, which is why each step of the
+  hand-off gets its own full-screen fill rather than a line of text.

@@ -56,6 +56,7 @@ SERIES = [
     '0019-onyx-preboot-after-keypad.patch',
     '0020-onyx-preboot-load-retry.patch',
     '0021-onyx-preboot-report-colour.patch',
+    '0022-onyx-preboot-about-to-start.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -78,6 +79,7 @@ TARGETS = {
     '0019-onyx-preboot-after-keypad.patch': 'M',
     '0020-onyx-preboot-load-retry.patch': 'M',
     '0021-onyx-preboot-report-colour.patch': 'M',
+    '0022-onyx-preboot-about-to-start.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does

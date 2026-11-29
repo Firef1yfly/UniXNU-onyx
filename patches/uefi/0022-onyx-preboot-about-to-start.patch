@@ -1,0 +1,59 @@
+# onyx port 0022: paint cyan before the application is started
+#
+# Scope: OnyxPreBootDxe.c, one colour constant, a forward declaration of the
+#   report helper and one call in StartApplication.
+# Why: on 2026-11-29 05:23Z the image that carries 0021 was booted with its three
+#   control records and the panel stayed light blue for the whole run, while the
+#   device spent 59.302 s away from fastboot against a 35.126..36.175 s control
+#   range - 23.127 s more than a plain restart. So the pre-boot module did run and
+#   did cost that time, and nothing was painted: either StartApplication never
+#   returns, or it fails before reaching the report at its end. The two are
+#   different facts about the port and the current build cannot tell them apart.
+# Why cyan and not another reading: StartImage is the one call after which this
+#   driver does not get to speak again if the application misbehaves. Painting
+#   immediately before it makes the panel answer the question by its presence or
+#   absence - cyan means the buffer loaded and the next call is StartImage, and a
+#   panel still blue means the hand-off never got that far.
+# Effect on the artefact: the driver grows by one call and one constant; the
+#   volume keeps its module count and its ONYX-PREBOOT markers.
+# Limits: this separates "hung in the application" from "failed before starting
+#   it" and nothing else. It does not say why either happened, and it changes
+#   neither when nor whether the application is started.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index 784ee03..888f948 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -67,9 +67,18 @@
+ #define ONYX_REPORT_START_FAILED   0xFF, 0x00, 0xFF  // magenta: it started and returned an error
+ #define ONYX_REPORT_LOAD_FAILED    0xFF, 0xFF, 0x00  // yellow: it never loaded
+ #define ONYX_REPORT_IMAGE_MISSING  0xFF, 0x00, 0x00  // red:    no volume or no PE32 section
++#define ONYX_REPORT_ABOUT_TO_START 0x00, 0xFF, 0xFF  // cyan:   loaded, StartImage is next
+ 
+ STATIC BOOLEAN  mAttempted;
+ 
++STATIC
++VOID
++ReportByColour (
++  IN UINT8  Red,
++  IN UINT8  Green,
++  IN UINT8  Blue
++  );
++
+ //
+ // The volume that carries the boot manager, found the way the platform boot
+ // manager finds it: any firmware volume that answers ReadFile() for the file, so
+@@ -260,6 +269,14 @@
+ 
+   FreePool (Image);
+ 
++  //
++  // Painted before the application runs, so a hang inside it is distinguishable
++  // from a failure to get this far: cyan on the panel means the buffer loaded and
++  // the next call is StartImage, and a panel that is still blue means the hand-off
++  // never reached that call at all.
++  //
++  ReportByColour (ONYX_REPORT_ABOUT_TO_START);
++
+   DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "starting %g before BDS is reached: %r\n", File, EFI_SUCCESS));
+   Status = gBS->StartImage (Application, NULL, NULL);
+   DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "the boot manager returned: %r\n", Status));

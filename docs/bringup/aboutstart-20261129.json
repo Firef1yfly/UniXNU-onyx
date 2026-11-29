@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "record_kind": "pre_registration",
+  "title": "A cyan paint immediately before the application is started",
+  "question": "Does the hand-off get as far as calling StartImage, or does it fail before that?",
+  "why": [
+    "The 0021 image was booted on 2026-11-29 05:23Z with its three control records (ladder-20261129T052345Z.json): the panel stayed light blue for the whole run, and the device spent 59.302 s away from fastboot against a 35.126..36.175 s control range, 23.127 s more than a plain restart.",
+    "So the pre-boot module ran and cost that time, and no colour was painted. That leaves two different facts indistinguishable: StartApplication never returns, or it fails before the report at its end.",
+    "Painting cyan immediately before StartImage makes the panel answer it by presence or absence, because that is the last call after which this driver may not get to speak again."
+  ],
+  "colour_map": {
+    "cyan": "the PE32 buffer loaded and the next call is StartImage - a hang after this is inside the application",
+    "green": "StartImage returned EFI_SUCCESS",
+    "magenta": "StartImage returned an error",
+    "yellow": "the loader refused the image",
+    "red": "no volume or no PE32 section carries the application",
+    "light blue": "the hand-off never reached StartImage, so the failure is in the volume scan, the section read or the load"
+  },
+  "artefacts": {
+    "fd": {"sha256": "093b65b89eb6c792dfe46a99a2be5da4335a33a9cba90845fcb9dcddbfc02c3f", "bytes": 3145728},
+    "image": {"sha256": "d9edda373be3d6da83bc3e82bd84a669dac8113e71212c72d9b50f6d7bb75d8d", "bytes": 20779008, "path": "out/onyx-diag-aboutstart.img", "text_offset": "0x0"}
+  },
+  "series": {"patches": 17, "added_by": "0022-onyx-preboot-about-to-start.patch"},
+  "readings": [
+    "cyan, then the board resets or hangs with no further colour: the application was started and never returned - every remaining question is inside UniXNU",
+    "cyan, then green or magenta: the application returns, and the outcome is the reading",
+    "no cyan, light blue and the same ~23 s delta: the hand-off fails before StartImage, so the volume scan, the section read or LoadImage is where to look next",
+    "no cyan and the delta collapses to the control range: the module did not run at all and the earlier 23 s came from somewhere else"
+  ],
+  "does_not_prove": [
+    "why any step failed: the colour names the step, never the reason",
+    "that the application would work if it returned: nothing here draws a menu",
+    "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
+  ],
+  "hardware_tested": false
+}
