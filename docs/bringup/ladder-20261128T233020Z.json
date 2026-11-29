@@ -1,0 +1,157 @@
+{
+  "boot_command": null,
+  "bootloader": {
+    "fresh": false,
+    "performed": false,
+    "requested": true,
+    "succeeded": false
+  },
+  "confirmation": {
+    "actual_sha256": "9a77313f673c33270d20786550da1865026fa25612258f1eaa15c22cacc04470",
+    "confirmed_sha256": "9a77313f673c33270d20786550da1865026fa25612258f1eaa15c22cacc04470",
+    "matches": true
+  },
+  "evidence_class": "on-device observation captured by scripts/device-ladder.py; the module's own unit tests are mocked host-side evidence and say nothing about the phone",
+  "generated_at": "2026-11-28T23:30:20.249137Z",
+  "host": {
+    "argv": [
+      "scripts/device-ladder.py",
+      "boot",
+      "--image",
+      "/home/firefly/\u6587\u6863/onyx-porting/out/onyx-menu-boot.img",
+      "--confirm-sha256",
+      "9a77313f673c33270d20786550da1865026fa25612258f1eaa15c22cacc04470",
+      "--cold-restart",
+      "--observe-seconds",
+      "150",
+      "--record-dir",
+      "docs/bringup"
+    ],
+    "device_repo": "/home/firefly/UniXNU-onyx",
+    "options": {
+      "boot_timeout": 180.0,
+      "cold_restart": true,
+      "cold_restart_timeout": 60.0,
+      "min_absence_seconds": 10.0,
+      "observe_seconds": 150.0,
+      "poll_interval": 1.0
+    },
+    "platform": "Linux-7.3.0-10-generic-x86_64-with-glibc2.44",
+    "python": "3.14.8"
+  },
+  "image": {
+    "bytes": 20779008,
+    "header": {
+      "arm64_magic": "ARMd",
+      "boot_magic": "ANDROID!",
+      "code0": "0x10000801",
+      "code1": "0x1400000f",
+      "flags": 0,
+      "header_alignment": 4096,
+      "header_size": 1584,
+      "header_version": 4,
+      "image_size": 3145984,
+      "image_size_hex": "0x300100",
+      "kernel_field_offset": 4096,
+      "kernel_field_offset_hex": "0x1000",
+      "kernel_size": 3993161,
+      "ramdisk_size": 16777216,
+      "text_offset": 0,
+      "text_offset_hex": "0x0",
+      "text_offset_position": "0x1008"
+    },
+    "path": "/home/firefly/\u6587\u6863/onyx-porting/out/onyx-menu-boot.img",
+    "sha256": "9a77313f673c33270d20786550da1865026fa25612258f1eaa15c22cacc04470"
+  },
+  "post_device_state": null,
+  "pre_device_state": {
+    "fastboot_devices": [],
+    "fastboot_exit_code": 0,
+    "fastboot_raw": "",
+    "usb": {
+      "android_class": [
+        "18d1:4e11"
+      ],
+      "available": true,
+      "devices": [
+        "046d:c53f",
+        "18d1:4e11",
+        "1d6b:0002",
+        "1d6b:0003",
+        "258a:002a",
+        "8087:8000",
+        "8087:8008"
+      ],
+      "fastboot_class": [],
+      "root": "/sys/bus/usb/devices"
+    },
+    "utc": "2026-11-28T23:30:20.247883Z"
+  },
+  "record_kind": "on_device_attempt",
+  "safety": {
+    "adb_subcommands": [
+      "devices"
+    ],
+    "device_command_templates": [
+      "fastboot devices",
+      "fastboot -s <serial> devices",
+      "fastboot -s <serial> getvar <getvar-name>",
+      "fastboot -s <serial> reboot-bootloader",
+      "fastboot -s <serial> boot <image>",
+      "adb devices",
+      "adb -s <serial> devices"
+    ],
+    "device_commands_run": [
+      "fastboot devices"
+    ],
+    "fastboot_subcommands": [
+      "devices",
+      "getvar",
+      "reboot-bootloader",
+      "boot"
+    ],
+    "forbidden_argument_substrings": [
+      "flash",
+      "erase",
+      "oem",
+      "format",
+      "write",
+      "wipe",
+      "set_active",
+      "set-active",
+      "sideload",
+      "update",
+      "partition"
+    ],
+    "getvar_names": [
+      "product",
+      "current-slot",
+      "unlocked",
+      "slot-unlocked",
+      "version-bootloader",
+      "version-baseband"
+    ],
+    "partition_writes_possible": false,
+    "single_process_choke_point": "run_device_command"
+  },
+  "schema_version": 1,
+  "timeline": [],
+  "verdict": {
+    "acknowledged_booting_okay": false,
+    "anomalies": [],
+    "code": "no_device",
+    "does_not_prove": [
+      "anything about the image, the firmware or the port; no device was touched"
+    ],
+    "ended_in": "unknown",
+    "evidence": [],
+    "min_absence_seconds": 10.0,
+    "observation_window_s": 0.0,
+    "positive": false,
+    "proves": [
+      "nothing about any image"
+    ],
+    "summary": "No fastboot device was present, so nothing was downloaded or booted."
+  },
+  "warnings": []
+}

@@ -807,3 +807,75 @@ the pins byte-identically with this change. None of it has run on hardware.
 The two earlier packs from this round stay named rather than replaced: FD
 `13fb233b` with image `a4c34dd2` (block devices only) and FD `7ca3fe22` with image
 `83e75046` (before the connection step). A device attempt names one artefact pair.
+
+## Round recorded 2026-11-29 08:00-08:40 (device attached): the reset is not a deadline, and the dispatch stops by itself
+
+The phone came back on USB at 07:30. Four `fastboot boot` attempts later, the
+shape of the failure changed, and so did what the next step has to be.
+
+### What the panel shows, and what the host can measure
+
+The panel log of the menu image ends on `Loading driver at 0x000EBF5000
+EntryPoint=… GraphicsConsoleDxe`, after `ConPlatformDxe` and `ConSplitterDxe`,
+with `[00013xxx]` timestamps (about 13 s). The board then leaves USB and returns
+to Android.
+
+Timing is the only host-side signal, and it is a good one:
+
+| Image | What it adds | USB away |
+| --- | --- | --- |
+| `9a77313f` | nothing (the accepted pack) | 44 s |
+| `onyx-diag-bisect` | 20 s stalls in both boot-manager hooks | 44 s |
+| `onyx-diag-timing` | a 20 s stall in a probe driver listed after `DXE.inc` | 44 s |
+| `onyx-diag-first` | the same probe moved to the **first** module in the volume | **68 s** |
+| `onyx-diag-mid` | plus a 25 s marker after the 44th module | **93 s** |
+| `onyx-diag-p56` / `-p60` / `-p65` | the marker moved to the 56th / 60th / 65th module | 92 s |
+
+Two conclusions, both recorded because the first was wrong:
+
+- **There is no fixed wall-clock watchdog.** Moving the probe to the front and
+  adding 25 s of stall moved the total by 24 s. The earlier "44 s is a fixed
+  deadline" reading in this document came from probes that never ran: a module
+  listed after `!include Include/DXE.inc` sits behind eighty other drivers and
+  dispatches far too late.
+- **The firmware stops by itself about 9 s into dispatch**, then the board resets
+  because nothing is running. The grey frame is the panel state at that reset,
+  not a graphic the firmware paints.
+
+### Where the dispatch stops
+
+The marker bisects by FV order, and each run's USB time says whether it executed:
+
+- 44th module (`ULogDxe`): **ran**
+- 56th (`ConPlatformDxe`), 60th (`SdccDxe`), 65th (`PrintDxe`): **did not run**
+
+So the stop is inside the 45th-55th module window: `VcsDxe`, `ClockDxe`,
+`SPMIDxe`, `ICBDxe`, `SmemDxe`, `BdsDxe`, `RscDxe`, `OneWireDxe`, `Ds28e30Dxe`,
+`SimpleTextInOutSerial`, `PrintDxe`. Removing `GraphicsConsoleDxe` changed
+nothing (`onyx-diag-nocon`, 68 s), which rules out the last visible driver as the
+cause.
+
+That the window starts right at `BdsDxe` is worth stating plainly: if the stop is
+BDS itself, the hand-off library has never had a chance to run, and the next
+round is a BDS problem rather than a boot-manager one.
+
+### Rebound artefacts
+
+FD `68480dadce7a3370aae899fc106b90a144c48026808909de1b50dfe75d1fd3ee`
+(3,145,728 bytes, 9 accepted modules, 14 of 14 SEC guard markers). Menu image
+`out/onyx-menu-boot.img`, 20,779,008 bytes, SHA-256
+`f0c44a18b8a90190fdff4a1b9e875a409bed8030cd4651703aa62dcb850430f0`, shelved as
+`out/onyx-menu-boot-f0c44a18.img`, with `text_offset` zeroed and its kernel field
+re-hashing to that FD at shim offset 256.
+
+Every diagnostic probe was removed from the source before this pack: no stall in
+either boot-manager hook, no `OnyxWatchdogDxe`, no `OnyxLateMarkerDxe`, and
+`Include/DXE.inc` is back to its reviewed content. The probes exist only as
+images under `out/onyx-diag-*.img`.
+
+### Method note worth keeping
+
+"Add a stall and see whether the end-to-end time changes" distinguishes a fixed
+deadline from a self-inflicted stop without a serial port, an exported log or a
+photo. Combined with a marker driver that is moved through the dispatch list, it
+locates a stop point module by module. Both were learned the hard way here.

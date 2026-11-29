@@ -2,11 +2,11 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Experimental reconstruction. No successful UEFI boot is claimed yet** — firmware
-has been observed running deep into DXE dispatch on the device and then falling
-into the platform's unable-to-boot path (a grey frame), but no boot option, menu
-or OS has ever been reached. Nothing has been flashed; every device test used
-`fastboot boot` only.
+**Experimental reconstruction. No successful UEFI boot is claimed yet** — the
+firmware runs on the device, dispatches most of its DXE drivers and then stops by
+itself about nine seconds in, around the `BdsDxe`/`ConPlatformDxe` window; the
+board resets and returns to Android. No boot option, menu or OS has ever been
+reached. Nothing has been flashed; every device test used `fastboot boot` only.
 
 ## Current scope
 
@@ -26,13 +26,16 @@ or OS has ever been reached. Nothing has been flashed; every device test used
 
 A DEBUG CLANGPDB Mu-Silicium build succeeds and the resulting 3 MiB volume passes
 an offline, byte-level acceptance check. On the device the volume dispatches the
-whole DXE driver set — three screens of `DEBUG` text through the platform
-`SerialPortLib` are on record — and then stops with a grey frame, which the
-platform BDS paints when it gives up on its boot options
-(`PlatformBootManagerUnableToBoot`). The hand-off to the UniXNU application is now
-owned by `PlatformBootManagerAfterConsole()` through the platform's
-`DeviceBootManagerLib`, so BDS cannot reach that path while the application is
-present. None of this has reached a menu yet. Read
+DXE drivers up to `GraphicsConsoleDxe` — three screens of `DEBUG` text through the
+platform `SerialPortLib` are on record — and then stops by itself; the board resets
+and Android comes back about 44 s after the `fastboot boot` command.
+
+The reset is **not** a fixed watchdog deadline: moving a probe driver to the first
+position in the firmware volume and stalling it for 25 s moved the total time by
+24 s. A marker driver walked through the dispatch list shows the 44th module runs
+and the 56th does not, so the stop is inside `VcsDxe … PrintDxe`, which starts at
+`BdsDxe`. The hand-off owned by `PlatformBootManagerAfterConsole()` through the
+platform's `DeviceBootManagerLib` therefore has not had a chance to run yet. Read
 [the takeover record](docs/TAKEOVER-UEFI.md) before changing anything here.
 
 ### The onyx boot loader adds `text_offset` to the jump address

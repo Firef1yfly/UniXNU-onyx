@@ -2,9 +2,10 @@
 
 [English](README.md) | 简体中文
 
-**实验性重建项目。目前尚未实现任何成功的 UEFI 启动** —— 在真机上观察到固件已经跑完
-DXE 派发，随后落入平台的 unable-to-boot 路径（灰屏），但从未到达任何启动项、菜单或
-操作系统。全程未刷写任何分区，所有设备测试都只使用 `fastboot boot`。
+**实验性重建项目。目前尚未实现任何成功的 UEFI 启动** —— 固件能在真机上运行并派发大部分
+DXE 驱动，但在约 9 秒处自行停住（`BdsDxe`/`ConPlatformDxe` 一带），随后板子复位回到
+Android；从未到达任何启动项、菜单或操作系统。全程未刷写任何分区，所有设备测试都只使用
+`fastboot boot`。
 
 ## 当前范围
 
@@ -19,12 +20,15 @@ DXE 派发，随后落入平台的 unable-to-boot 路径（灰屏），但从未
 ## 固件当前进度
 
 Mu-Silicium 的 DEBUG CLANGPDB 构建可以通过，产出的 3 MiB 固件卷通过离线的字节级
-验收检查。在真机上该固件卷派发了整套 DXE 驱动——面板上留下三屏经平台 `SerialPortLib`
-输出的 `DEBUG` 文本——随后停在灰屏，也就是平台 BDS 放弃所有启动项时绘制的
-`PlatformBootManagerUnableToBoot` 画面。现在交棒由 `PlatformBootManagerAfterConsole()`
-经平台的 `DeviceBootManagerLib` 负责，只要应用还在固件卷里，BDS 就不会再走到那条路径。
-以上都还没有到达菜单。改动这里任何内容
-之前，请先阅读[接手记录](docs/TAKEOVER-UEFI.md)。
+验收检查。在真机上该固件卷派发到 `GraphicsConsoleDxe` 一带——面板上留下三屏经平台
+`SerialPortLib` 输出的 `DEBUG` 文本——然后自行停住，板子在命令后约 44 秒复位、Android
+重新起来。
+
+这个复位**不是**固定的看门狗死线：把一个探针驱动挪到固件卷第一位并停顿 25 秒，总时长
+随之增加了 24 秒。用"标记驱动沿派发顺序移动"的二分法可测出第 44 个模块执行了、第 56 个
+没有，所以停点落在 `VcsDxe … PrintDxe` 区间，起点正是 `BdsDxe`。也就是说由
+`PlatformBootManagerAfterConsole()` 经 `DeviceBootManagerLib` 负责的交棒还没有机会运行。
+改动这里任何内容之前，请先阅读[接手记录](docs/TAKEOVER-UEFI.md)。
 
 ### onyx 的 bootloader 会把 `text_offset` 加到跳转地址上
 

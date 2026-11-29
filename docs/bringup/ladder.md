@@ -41,7 +41,7 @@ python3 scripts/device-ladder.py probe
 # 1-2. One attempt, bound to one hash, from a fresh bootloader.
 python3 scripts/device-ladder.py boot \
   --image /home/firefly/文档/onyx-porting/out/onyx-menu-boot.img \
-  --confirm-sha256 9a77313f673c33270d20786550da1865026fa25612258f1eaa15c22cacc04470 \
+  --confirm-sha256 f0c44a18b8a90190fdff4a1b9e875a409bed8030cd4651703aa62dcb850430f0 \
   --cold-restart
 ```
 

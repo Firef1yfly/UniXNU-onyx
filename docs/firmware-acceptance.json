@@ -1,7 +1,7 @@
 {
   "artifact": "/home/firefly/\u6587\u6863/onyx-porting/Mu-Silicium/Build/onyxPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd",
   "fd_bytes": 3145728,
-  "fd_sha256": "fdc70a6b7c5475eda166d68db48ca7009db0c7d96bf4ff92ab6a8ef8d6b32f41",
+  "fd_sha256": "68480dadce7a3370aae899fc106b90a144c48026808909de1b50dfe75d1fd3ee",
   "hardware_tested": false,
   "modules": {
     "AdvancedLogDxe": {
@@ -87,7 +87,7 @@
     }
   },
   "nested_fv": {
-    "compressed_bytes": 1271921,
+    "compressed_bytes": 1271876,
     "compression_guid": "EE4E5898-3914-4259-9D6E-DC7BD79403CF",
     "decoded_bytes": 8605704,
     "inner_ffs_count": 110,
