@@ -1356,3 +1356,26 @@ taken, so the two outcomes stay distinguishable in the panel log.
 - The free of the `PE32` copy moves rather than multiplies: one on the give-up
   branch, one after a successful load, and `LoadRetryTests` checks the diff for
   exactly that instead of counting occurrences in the file.
+
+## Round recorded 2026-11-29 03:19-03:28Z: the timeline, measured instead of remembered
+
+The 03:19Z attempt used the same image `08fb5f9e` that the previous round bound, from a
+fresh bootloader (`ladder-20261129T031927Z.json`): transfer acknowledged, the phone
+left fastboot at `+10.641 s` and Android enumerated at `+69.705 s`, leaving `59.064 s`
+away from fastboot. That number alone has never been enough, because the board ends
+in Android whether the firmware ran or the bootloader restarted it, and every earlier
+round compared it against "a baseline of about 44 s" that no record contained.
+
+The control now exists as a measurement (`control-20261129T032838Z.json`): the same
+cold restart, then the argumentless `fastboot reboot`, nothing downloaded. The phone
+left fastboot at `+9.061 s` and Android enumerated at `+44.187 s`, so a stock restart
+spends `35.126 s` away from fastboot at a `1.134 s` sampling resolution.
+
+`59.064 - 35.126 = 23.938 s` is the first quantitative separation this port has: the
+image changed the timeline well beyond the 5 s tolerance, which is evidence the
+firmware executed rather than being restarted by the bootloader. It is exactly that
+and no more - it does not say which stage reached, it does not distinguish a hang from
+progress that is slow, and it does not satisfy milestone 1, which still needs one
+image hash cold-booting into an interactive menu three times with a saved log each
+time. One run against one control is also thin: the comparison now lives in the boot
+record (`--control`) so a later attempt inherits a spread instead of a point.
