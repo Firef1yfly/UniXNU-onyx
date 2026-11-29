@@ -1457,3 +1457,22 @@ for:
 - **The report cannot be a log.** Everything `DEBUG` writes after module 58 is drawn
   into a buffer the console driver no longer displays, which is why each step of the
   hand-off gets its own full-screen fill rather than a line of text.
+
+### The second reading, and what the pair means
+
+Image `d9edda37` carries `0022`, the cyan paint placed immediately before
+`StartImage`, and was booted with the same three control records
+(`ladder-20261129T052855Z.json`). The panel stayed light blue again, no cyan, and
+the device spent **58.99 s** away from fastboot against the **35.126..36.175 s**
+control range - 22.815 s longer than a plain restart.
+
+Two readings that agree are worth more than either: the hand-off runs and costs
+about 23 s, and it never reaches a paint placed immediately before the start call.
+**UniXNU.efi has therefore still never been started.** The failure is upstream of
+that call - the volume scan for the file, the `FirmwareVolume2` read, the `PE32`
+section read, or `LoadImage` - and the next report has to be split across those
+steps instead of placed after them, which is what `0023` will do.
+
+The lesson this pair cost is about evidence design: a report at the end of a
+sequence can only say "everything worked" or "something did not". A report before
+each step turns the same sequence into a place.
