@@ -42,7 +42,7 @@
       },
       "log_markers_in_decompressed_inner_fv": 14,
       "acceptance": "scripts/accept-firmware.py resolves all nine required modules from the inner volume; it says nothing about dispatch or a boot",
-      "reproducibility": "The FD is not bit-reproducible (the eight PcdDxe CodeView bytes); this hash binds the artefact that was packed, and the driver's placement, depex and marker count were re-read from this exact build."
+      "reproducibility": "Not bit-reproducible, and per module rather than per volume: a full rebuild of the same tree differs in about 8 bytes inside every module's 16-byte RSDS CodeView signature. Measured on 2026-11-29 between this hand build and the official `unixnu firmware --uefi <checkout>` build of the identical tree: 400 differing bytes across 50 modules, the same 112 inner FFS files, the same order and the same 14 ONYX-PREBOOT markers, and no shared hash (793be978 here, 14785e10 there). This hash binds the artefact that was packed; the module contents are what is reproducible, not the bytes."
     },
     "image": {
       "path": "out/onyx-diag-preboot.img",
@@ -103,5 +103,14 @@
     "that dispatch reaches the 60th module on this board",
     "anything about authentication: LoadImage of a file in the firmware volume is whatever the DXE core already enforces, unchanged by this driver"
   ],
-  "supersedes": "This record replaces both the 0016 placement (before GraphicsConsoleDxe, FD 508146aa / image 6b0e451e) and the 0017 one (FD 34bf4adf / image ffb147be): the first had no GOP, and neither had a payload volume."
+  "supersedes": "This record replaces both the 0016 placement (before GraphicsConsoleDxe, FD 508146aa / image 6b0e451e) and the 0017 one (FD 34bf4adf / image ffb147be): the first had no GOP, and neither had a payload volume.",
+  "official_entry_point": {
+    "command": "unixnu firmware --uefi <Mu-Silicium checkout>",
+    "what_it_runs": [
+      "the [firmware] preflight (scripts/check-firmware-inputs.py)",
+      "the EDK II build with -D FD_BASE=0xa7100000 -D FD_SIZE=0x300000 -D FD_BLOCKS=768 -D DEVICE_MODEL=onyx -D ENABLE_SECUREBOOT=0"
+    ],
+    "result": "exit 0; FD 14785e103716f9dedb736bee165f009caf56a010dd3284d40fb0d2074f569087 (3,145,728 bytes) with the same 112 inner FFS files, the same module order and the same 14 ONYX-PREBOOT markers as the bound artefact, and 400 differing bytes across 50 modules, all inside the RSDS CodeView signatures",
+    "why_it_matters": "the official entry point now runs end to end on this repository; before board.example was turned off it refused to start at all"
+  }
 }

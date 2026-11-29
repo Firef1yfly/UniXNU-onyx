@@ -1233,3 +1233,38 @@ artefacts of the invocation, not of the repository.
 None of this changes a firmware claim. It changes whether the official entry
 point can run at all on this repository — and the answer is now yes, as far as the
 example gate is concerned.
+
+## The official entry point runs here, and "eight bytes" was wrong
+
+`board.example` is false now, so the official path was run for the first time:
+
+```
+$ unixnu firmware --uefi <Mu-Silicium checkout>
+== firmware: Mu-Silicium
++ python3 .../scripts/check-firmware-inputs.py
++ build -p Platforms/Xiaomi/onyxPkg/onyx.dsc -a AARCH64 -b DEBUG -t CLANGPDB -n 4 \
+    -D FD_BASE=0xa7100000 -D FD_SIZE=0x300000 -D FD_BLOCKS=768 \
+    -D DEVICE_MODEL=onyx -D ENABLE_SECUREBOOT=0
+== firmware: .../SILICIUM_UEFI.fd          # exit 0
+```
+
+It runs the `[firmware]` preflight and then EDK II, on this repository, with no
+manual glue. That is the conformance claim the record could not make before.
+
+Comparing its FD with the hand build turned up a correction that matters more:
+
+| build | FD | inner FFS | `ONYX-PREBOOT` |
+| --- | --- | --- | --- |
+| hand (`build-firmware.sh`) | `793be978…` | 112 | 14 |
+| official (`unixnu firmware`) | `14785e10…f569087` | 112 | 14 |
+
+Same structure, same module order, no shared hash: **400 differing bytes across 50
+modules**, and every one of them inside a module's 16-byte `RSDS` CodeView
+signature (`52 53 44 53` followed by a GUID that changes between builds). The
+earlier record said two builds differ in "eight bytes of `PcdDxe`'s CodeView
+record" - that was an incremental relink of one module, not a full rebuild, and it
+understated the variation by two orders of magnitude.
+
+Nothing about the evidence rule changes; it is the reason the rule exists. The
+packed image stays bound to `793be978`, the volume that was written into a file,
+rather than to a rebuild that no longer matches anything on the wire.

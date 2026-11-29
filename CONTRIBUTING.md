@@ -16,10 +16,15 @@ round in progress is not stopped mid-flight — do not rely on that path.
    `update` in any script here, and a pull request that adds one is refused on
    sight. The evidence harness enforces this in `scripts/device-ladder.py`; keep
    it that way.
-2. **Bind every result to an artefact.** The firmware is not bit-reproducible
-   (two builds of identical sources differ in eight bytes of `PcdDxe`'s CodeView
-   record), so "it booted" is meaningless without the FD and image SHA-256 that
-   were on the wire. Records live in `docs/bringup/`.
+2. **Bind every result to an artefact.** The firmware is not bit-reproducible,
+   and more thoroughly than this repository used to say: a full rebuild of
+   identical sources differs in about 8 bytes *per module* - the 16-byte `RSDS`
+   CodeView signature every PE carries - which was 400 bytes across 50 modules
+   between the hand build and the official `unixnu firmware` build of the same
+   tree. Both volumes had the same 112 FFS files, the same module order and the
+   same marker counts, and no hash in common. So "it booted" is meaningless
+   without the FD and image SHA-256 that were on the wire. Records live in
+   `docs/bringup/`.
 
 A third habit, learned the expensive way and worth adopting before your first
 patch: **when a design rests on when the firmware calls something, read the
