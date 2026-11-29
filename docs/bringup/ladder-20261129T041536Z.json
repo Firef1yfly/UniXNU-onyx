@@ -139,6 +139,65 @@
     "path": "/home/firefly/\u6587\u6863/onyx-porting/out/onyx-diag-holdpanel.img",
     "sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0"
   },
+  "panel_evidence": [
+    {
+      "attached_at": "2026-11-29T04:17:53.659273Z",
+      "bytes": 154220,
+      "format": "webp",
+      "image_sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0",
+      "image_sha256_recheck": "match",
+      "note": "the DXE core banner and the memory-map descriptor dump, above the first FV HOB",
+      "observer": "device owner",
+      "path": "/home/firefly/UniXNU-onyx/docs/bringup/panel/hold-1-dxe-early.webp",
+      "sha256": "176f7625bb823ad8eb868318e50de4ba7b129650d735985b55c3c87bb15b5658"
+    },
+    {
+      "attached_at": "2026-11-29T04:17:53.659273Z",
+      "bytes": 172582,
+      "format": "webp",
+      "image_sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0",
+      "image_sha256_recheck": "match",
+      "note": "the dispatch list from PlatformDxe through Fat, SimpleFbDxe and GraphicsConsoleDxe",
+      "observer": "device owner",
+      "path": "/home/firefly/UniXNU-onyx/docs/bringup/panel/hold-2-dispatch-list.webp",
+      "sha256": "8aafe4be4849e7c476925c54f464ff9d09a4e5c798537caeaa7155d613901326"
+    },
+    {
+      "attached_at": "2026-11-29T04:17:53.659273Z",
+      "bytes": 113812,
+      "format": "webp",
+      "image_sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0",
+      "image_sha256_recheck": "match",
+      "note": "the last frame with legible text: ButtonsDxe, ConSplitterDxe and GraphicsConsoleDxe at the bottom",
+      "observer": "device owner",
+      "path": "/home/firefly/UniXNU-onyx/docs/bringup/panel/hold-3-last-readable-log.webp",
+      "sha256": "485bc89fe4307b11dfea3f52497c73630b556fe86b1f0e6042b14b0571900192"
+    },
+    {
+      "attached_at": "2026-11-29T04:17:53.659273Z",
+      "bytes": 25688,
+      "format": "webp",
+      "image_sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0",
+      "image_sha256_recheck": "match",
+      "note": "a featureless light-blue screen with the firmware still running: this is GOP clearing the framebuffer, not the panel after a reset",
+      "observer": "device owner",
+      "path": "/home/firefly/UniXNU-onyx/docs/bringup/panel/hold-4-after-gop-blue.webp",
+      "sha256": "5d89e62f0da0f6538289b7973d391a1ccc4e4fad1b747e0ffdc41f6248085b07"
+    }
+  ],
+  "panel_evidence_recheck": {
+    "actual_sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0",
+    "expected_sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0",
+    "path": "/home/firefly/\u6587\u6863/onyx-porting/out/onyx-diag-holdpanel.img",
+    "state": "match",
+    "utc": "2026-11-29T04:17:53.659273Z"
+  },
+  "panel_notes": [
+    "the DXE core banner and the memory-map descriptor dump, above the first FV HOB",
+    "the dispatch list from PlatformDxe through Fat, SimpleFbDxe and GraphicsConsoleDxe",
+    "the last frame with legible text: ButtonsDxe, ConSplitterDxe and GraphicsConsoleDxe at the bottom",
+    "a featureless light-blue screen with the firmware still running: this is GOP clearing the framebuffer, not the panel after a reset"
+  ],
   "post_device_state": {
     "fastboot_devices": [],
     "usb": {

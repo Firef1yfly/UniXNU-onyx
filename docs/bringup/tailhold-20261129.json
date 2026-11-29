@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "record_kind": "pre_registration",
+  "title": "A hold placed below the module that starts the application",
+  "question": "Did OnyxPreBootDxe return after trying to start UniXNU.efi, or does the firmware stop inside it?",
+  "why_this_and_not_another_timing_probe": [
+    "The frame set of ladder-20261129T041536Z shows the dispatch list running to GraphicsConsoleDxe and then a featureless light-blue screen while the CPU keeps running. That clear is GraphicsConsoleDxe claiming the framebuffer, not the board resetting, so every earlier reading of 'the log ends here' was a reading of where the console was taken away.",
+    "DEBUG goes through the platform SerialPortLib, which draws into the framebuffer buffer it captured before GOP existed. After the clear, nothing written with DEBUG can appear. A hold that only printed would therefore be invisible exactly when it matters, so this one fills the screen through GOP with one solid colour as well."
+  ],
+  "placement": {
+    "module": "onyxPkg/Drivers/OnyxTailHoldDxe/OnyxTailHoldDxe.inf",
+    "directly_below": "onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf",
+    "depex": "TRUE",
+    "why_true_and_not_the_graphics_protocol": "A gated hold reports when that gate appeared; a hold below a module reports whether the module returned, which is the question here.",
+    "colour": "one full-screen fill, Red 0xFF Blue 0xFF Green 0x00"
+  },
+  "artefacts": {
+    "fd": {
+      "sha256": "e8434a78eceeb297428a70493bd195da9e65199d940c1077e168c2aa8c33f129",
+      "bytes": 3145728,
+      "path": "Mu-Silicium/Build/onyxPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd",
+      "accepted_modules": ["UniXNU", "UniXNUDxe", "DarwinBoot", "UniXNURamDiskDxe", "DiskIoDxe", "PartitionDxe", "Fat", "EnglishDxe", "AdvancedLogDxe"]
+    },
+    "image": {
+      "sha256": "b4350bacc8f419313408027fbacdd1e25a5b659a7887f4b243d6146eb1280025",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-tailhold.img",
+      "text_offset": "0x0"
+    }
+  },
+  "controls_on_file": [
+    "docs/bringup/control-20261129T032838Z.json away_s 35.126",
+    "docs/bringup/control-20261129T035806Z.json away_s 35.348",
+    "docs/bringup/control-20261129T040110Z.json away_s 36.175"
+  ],
+  "readings": [
+    {
+      "observation": "a full-screen colour that is not the light blue, still there after a minute",
+      "implies": "OnyxPreBootDxe returned, so the application was started and the hand-off itself is not where the boot dies; the next question moves into the application"
+    },
+    {
+      "observation": "the screen stays light blue and the device never comes back to USB",
+      "implies": "the firmware stopped inside OnyxPreBootDxe (or in the application it started, without returning); the hold never dispatched"
+    },
+    {
+      "observation": "the screen stays light blue and the device comes back to fastboot or Android",
+      "implies": "the board reset before the hold dispatched, which is the same reading as above with a reset instead of a hang"
+    }
+  ],
+  "does_not_prove": [
+    "anything about what the application printed: the hold paints, it does not export a log",
+    "that a failing application was the cause: the hold only separates 'the module returned' from 'the module did not return'",
+    "any milestone: milestone 1 still requires one image hash cold-booting into an interactive menu three times with a saved log each time"
+  ],
+  "hardware_tested": false
+}

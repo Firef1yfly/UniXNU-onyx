@@ -399,6 +399,24 @@ class HoldTests(unittest.TestCase):
             self.assertEqual(line.count('"'), 2,
                              f"an unterminated literal: {line!r}")
 
+    def test_it_paints_the_screen_because_debug_cannot_reach_the_panel_after_gop(self):
+        source = (self.tree.root / PROBE.DRIVERS / "OnyxHoldDxe"
+                  / "OnyxHoldDxe.c").read_text()
+        self.assertIn("#include <Protocol/GraphicsOutput.h>", source)
+        self.assertIn("LocateProtocol (&gEfiGraphicsOutputProtocolGuid", source)
+        self.assertIn("EfiBltVideoFill", source)
+        self.assertIn("HorizontalResolution", source)
+        inf = (self.tree.root / PROBE.DRIVERS / "OnyxHoldDxe"
+               / "OnyxHoldDxe.inf").read_text()
+        self.assertIn("gEfiGraphicsOutputProtocolGuid", inf.split("[Protocols]")[1])
+
+    def test_the_paint_keeps_its_colour_literal_on_one_line(self):
+        source = (self.tree.root / PROBE.DRIVERS / "OnyxHoldDxe"
+                  / "OnyxHoldDxe.c").read_text()
+        colour = [line for line in source.splitlines() if "Colour.Green" in line]
+        self.assertEqual(len(colour), 1, colour)
+        self.assertEqual(colour[0].count('"'), 0)
+
     def test_the_manifest_says_the_image_will_not_return(self):
         self.assertEqual(self.manifest["mode"], "hold")
         self.assertIn("does not return to USB", self.manifest["note"])
@@ -443,6 +461,18 @@ class HoldAfterTests(unittest.TestCase):
         self.assertEqual(tree.dxe_inc(), before)
         self.assertFalse((tree.root / PROBE.STATE_DIR).exists(),
                          "a refused run must not leave probe state behind")
+
+    def test_a_paintless_hold_keeps_the_log_the_console_driver_would_erase(self):
+        tree = Tree()
+        self.addCleanup(tree.close)
+        manifest = PROBE.apply_hold(tree.root, after=self.MODULE, paint=False)
+        source = (tree.root / PROBE.DRIVERS / "OnyxHoldDxe" / "OnyxHoldDxe.c").read_text()
+        self.assertIn("ONYX-HOLD", source)
+        self.assertIn("CpuDeadLoop ();", source)
+        self.assertIn("if (FALSE && ", source,
+                      "the fill has to be compiled out, not just skipped at run time")
+        self.assertFalse(manifest["paints"])
+        PROBE.revert(tree.root)
 
     def test_the_default_still_waits_for_the_framebuffer(self):
         tree = Tree()
