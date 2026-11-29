@@ -26,6 +26,10 @@ concurrency:
 jobs:
   package:
     runs-on: macos-26
+    # The platform seed is this device's secret, so the only person who may
+    # spend it on a run is the repository owner. Everyone else builds in their
+    # own fork, where the secret is theirs and the artifacts are theirs.
+    if: github.actor == github.repository_owner
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4

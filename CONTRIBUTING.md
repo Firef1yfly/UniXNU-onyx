@@ -91,6 +91,24 @@ request":
 gh api -X PUT repos/Firef1yfly/UniXNU-onyx/collaborators/<their-github-user> -f permission=push
 ```
 
+## Forks are the intended path
+
+Forking is enabled and encouraged. A fork is your own copy: build there, break
+things there, keep your own `UNIXNU_UNIQUE_CHIP_ID` secret there. Nothing about
+the upstream repository needs to change for you to work.
+
+What a fork cannot do is write to the upstream body:
+
+| Guard | What it stops |
+| --- | --- |
+| `main` branch protection | pushing to `main` at all without a pull request, force pushes, branch deletion, merging with a red or stale `porting-record / Porting record` check |
+| fork pull-request approval (`all_external_contributors`) | a fork's workflow run starting in the upstream repository before the maintainer approves it, so a drive-by pull request cannot spend upstream CI minutes or run its code there |
+| owner-only `package.yml` (`if: github.actor == github.repository_owner`) | anyone but the owner using the upstream device seed. That workflow is the only one that reads `UNIXNU_UNIQUE_CHIP_ID`, and the seed is device-unique: ask for nothing, build in your fork |
+
+Pull requests from forks are welcome and get reviewed like any other; they are
+read-only until a human clicks. If you need CI to run on your branch repeatedly,
+run it in your fork: `push` triggers there cost nothing but your own minutes.
+
 ## The owned-path rule
 
 `porting.toml` assigns every meaningful path to one or more areas. A change under
