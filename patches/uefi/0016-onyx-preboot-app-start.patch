@@ -1,0 +1,393 @@
+# onyx port 0016: start the boot manager before the module the dispatch never leaves
+#
+# Scope: Platforms/Xiaomi/onyxPkg gains Drivers/OnyxPreBootDxe, onyx.dsc lists it
+#   as a component, and Include/DXE.inc places its INF directly before
+#   GraphicsConsoleDxe - after the disk stack, FAT, SimpleFileSystem and the
+#   console drivers, and before the module the panel goes grey at.
+# Why 0014 and 0015 cannot fire on this board: two facts, both read out of the
+#   DXE core sources rather than inferred from a boot.
+#
+#   1. `gEfiBdsArchProtocolGuid` is installed by BdsDxe's *driver* entry:
+#      MdeModulePkg/Universal/BdsDxe/BdsEntry.c installs it and says so in its own
+#      file header ("When this module was dispatched by DxeCore,
+#      gEfiBdsArchProtocolGuid will be installed. After DxeCore finish DXE phase,
+#      gEfiBdsArchProtocolGuid->BdsEntry will be invoked"). The DXE core calls
+#      `gBds->Entry (gBds)` only after `CoreDispatcher ()` returns
+#      (MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c). So BdsArch being installed means
+#      "BdsDxe was dispatched", not "BDS ran". In this volume BdsDxe is the 52nd
+#      module, while the panel log ends around the 57th-60th, so BdsArch is
+#      installed long before the failure - which is why 0014's hook, which runs
+#      inside BdsEntry, has never been observed, and why 0015's stand-down on
+#      BdsArch makes 0015 inert: it stands down before the failure it covers.
+#
+#   2. A timer notification cannot be the trigger either. A module that stalls
+#      inside its own entry point holds the TPL, and an EVT_TIMER notification at
+#      TPL_CALLBACK is only delivered when the TPL drops below it. A callback that
+#      never runs is not a fallback.
+# What this patch does: it does not wait. On entry - reached only if the dispatch
+#   actually got this far, which is the same progress the panel log shows - it
+#   connects the block devices the payload volume needs, connects the console
+#   input, finds the firmware volume carrying PcdUniXNUApplicationFile, reads its
+#   PE32 section and LoadImage/StartImage it. Every step logs under
+#   ONYX-PREBOOT: through DEBUG_ERROR, the only channel this board renders.
+# Why returning is the right failure: if the application cannot be started the
+#   driver returns EFI_SUCCESS and the dispatch continues into the modules that
+#   follow, so the boot is no worse than it is without this patch. Doing nothing
+#   is the failure mode; a slower boot is not.
+# Why the depex is TRUE: any protocol dependency of this module's own would make
+#   it deferrable, which is the failure mode it exists to work around. Its
+#   placement, not its dependency expression, is what makes it late enough.
+# Limits: this is a bring-up mechanism, not the final hand-off. It starts the
+#   application from the dispatch path, so BDS never runs at all on a boot where
+#   it succeeds - the menu is reached without a boot manager adjudicating it. The
+#   image is unauthenticated beyond whatever the DXE core already enforces for a
+#   file in the firmware volume, exactly as for 0014. It has never run on hardware.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+new file mode 100644
+index 0000000..18e661d
+--- /dev/null
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -0,0 +1,259 @@
++/** @file
++  onyx pre-BDS start: hand the boot to UniXNU before the module that stalls.
++
++  Copyright (c) 2026, UniXNU contributors. All rights reserved.
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++
++  Two facts about this board decide this driver's shape, and both are read out of
++  the DXE core rather than guessed:
++
++  1. `gEfiBdsArchProtocolGuid` is installed by BdsDxe's *driver* entry
++     (MdeModulePkg/Universal/BdsDxe/BdsEntry.c installs it and says so in its own
++     header), while `gBds->Entry` is called by the DXE core only *after*
++     `CoreDispatcher()` returns (MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c). So the
++     presence of BdsArch does not mean BDS ran; on this board it is installed
++     around the 52nd module and `BdsEntry` has never started, because dispatch
++     stops before it finishes. A fallback that stands down on BdsArch therefore
++     stands down before the failure it exists to cover.
++  2. The hand-off cannot wait for a timer notification either: a module that
++     stalls inside its own entry point holds the TPL, and an EVT_TIMER
++     notification at TPL_CALLBACK is only delivered when the TPL drops below it.
++     A callback that never runs is not a fallback.
++
++  So this driver does not wait at all. It is placed in Include/DXE.inc directly
++  before GraphicsConsoleDxe - after the disk stack, FAT, SimpleFileSystem and the
++  console drivers, and before the module the panel goes grey at. On entry it
++  starts the application through the same steps `DeviceBootManagerLib` uses:
++  connect the block devices the payload volume needs, connect the console input,
++  find the firmware volume carrying PcdUniXNUApplicationFile, read its PE32
++  section and LoadImage/StartImage it.
++
++  If the application cannot be started, this driver returns EFI_SUCCESS after
++  saying why, so the dispatch continues exactly as it does today. Doing nothing
++  is the failure mode; a slower boot is not.
++
++  Everything is DEBUG at ERROR level under ONYX-PREBOOT: because this board
++  renders no ConOut text and the platform SerialPortLib draws DEBUG into the
++  framebuffer.
++**/
++
++#include <Uefi.h>
++
++#include <Guid/EventGroup.h>
++#include <Library/DebugLib.h>
++#include <Library/MemoryAllocationLib.h>
++#include <Library/PcdLib.h>
++#include <Library/UefiBootServicesTableLib.h>
++#include <Protocol/BlockIo.h>
++#include <Protocol/FirmwareVolume2.h>
++#include <Protocol/SimpleFileSystem.h>
++#include <Protocol/SimpleTextIn.h>
++
++#define ONYX_PREBOOT_PREFIX  "ONYX-PREBOOT: "
++
++STATIC BOOLEAN  mAttempted;
++
++//
++// The volume that carries the boot manager, found the way the platform boot
++// manager finds it: any firmware volume that answers ReadFile() for the file, so
++// a nested volume works as well as the one this driver was loaded from.
++//
++STATIC
++EFI_HANDLE
++FindApplicationVolume (
++  IN CONST EFI_GUID  *File
++  )
++{
++  EFI_FIRMWARE_VOLUME2_PROTOCOL  *Fv;
++  EFI_HANDLE                     *Handles;
++  EFI_HANDLE                     Volume;
++  EFI_FV_FILETYPE                Type;
++  EFI_FV_FILE_ATTRIBUTES         Attributes;
++  UINT32                         AuthStatus;
++  UINTN                          Count;
++  UINTN                          Index;
++  UINTN                          Size;
++
++  Volume  = NULL;
++  Handles = NULL;
++  Count   = 0;
++  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiFirmwareVolume2ProtocolGuid, NULL, &Count, &Handles))) {
++    return NULL;
++  }
++
++  for (Index = 0; (Index < Count) && (Volume == NULL); Index++) {
++    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiFirmwareVolume2ProtocolGuid, (VOID **)&Fv))) {
++      continue;
++    }
++
++    if (!EFI_ERROR (Fv->ReadFile (Fv, File, NULL, &Size, &Type, &Attributes, &AuthStatus))) {
++      Volume = Handles[Index];
++    }
++  }
++
++  FreePool (Handles);
++  return Volume;
++}
++
++//
++// Nothing connects devices on this path: the dispatcher never runs the code that
++// would (BDS connects them inside EfiBootManagerBoot()).
++//
++STATIC
++VOID
++ConnectBlockDevices (
++  VOID
++  )
++{
++  EFI_HANDLE  *Handles;
++  UINTN       Count;
++  UINTN       Filesystems;
++  UINTN       Index;
++  EFI_STATUS  Status;
++
++  Handles = NULL;
++  Count   = 0;
++  Status  = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles);
++  if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "no block devices to connect: %r\n", Status));
++  } else {
++    for (Index = 0; Index < Count; Index++) {
++      Status = gBS->ConnectController (Handles[Index], NULL, NULL, TRUE);
++      DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "block device %u connect: %r\n", Index, Status));
++    }
++
++    FreePool (Handles);
++  }
++
++  Handles     = NULL;
++  Count       = 0;
++  Filesystems = 0;
++  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles))) {
++    Filesystems = Count;
++    FreePool (Handles);
++  }
++
++  DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "filesystems after connect: %u\n", Filesystems));
++}
++
++//
++// The console input is connected by hand rather than through
++// EfiBootManagerConnectConsoleVariable(): that lives in UefiBootManagerLib, and
++// EDK II merges every linked library's [Depex] into the module's own, which would
++// make this module deferrable.
++//
++STATIC
++VOID
++ConnectConsoleInput (
++  VOID
++  )
++{
++  EFI_HANDLE  *Handles;
++  UINTN       Count;
++  UINTN       Inputs;
++  UINTN       Index;
++  EFI_STATUS  Status;
++
++  if (gST->ConsoleInHandle != NULL) {
++    Status = gBS->ConnectController (gST->ConsoleInHandle, NULL, NULL, TRUE);
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "console input connect: %r\n", Status));
++  }
++
++  Handles = NULL;
++  Count   = 0;
++  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleTextInProtocolGuid, NULL, &Count, &Handles))) {
++    for (Index = 0; Index < Count; Index++) {
++      gBS->ConnectController (Handles[Index], NULL, NULL, TRUE);
++    }
++
++    FreePool (Handles);
++  }
++
++  Handles = NULL;
++  Count   = 0;
++  Inputs  = 0;
++  Status  = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleTextInProtocolGuid, NULL, &Count, &Handles);
++  if (!EFI_ERROR (Status)) {
++    Inputs = Count;
++    FreePool (Handles);
++  }
++
++  DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "input devices after connect: %u\n", Inputs));
++}
++
++STATIC
++EFI_STATUS
++StartApplication (
++  IN CONST EFI_GUID  *File
++  )
++{
++  EFI_FIRMWARE_VOLUME2_PROTOCOL  *Fv;
++  EFI_HANDLE                     Volume;
++  VOID                           *Image;
++  UINTN                          ImageSize;
++  UINT32                         AuthStatus;
++  EFI_HANDLE                     Application;
++  EFI_STATUS                     Status;
++
++  Volume      = NULL;
++  Image       = NULL;
++  ImageSize   = 0;
++  AuthStatus  = 0;
++  Application = NULL;
++
++  Volume = FindApplicationVolume (File);
++  if (Volume == NULL) {
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "no volume carries %g: %r\n", File, EFI_NOT_FOUND));
++    return EFI_NOT_FOUND;
++  }
++
++  Status = gBS->HandleProtocol (Volume, &gEfiFirmwareVolume2ProtocolGuid, (VOID **)&Fv);
++  if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "the volume with %g has no FirmwareVolume2: %r\n", File, Status));
++    return Status;
++  }
++
++  Status = Fv->ReadSection (Fv, File, EFI_SECTION_PE32, 0, &Image, &ImageSize, &AuthStatus);
++  if (EFI_ERROR (Status) || (Image == NULL) || (ImageSize == 0)) {
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "cannot read the %g PE32 section: %r\n", File, Status));
++    return EFI_ERROR (Status) ? Status : EFI_NOT_FOUND;
++  }
++
++  Status = gBS->LoadImage (TRUE, gImageHandle, NULL, Image, ImageSize, &Application);
++  FreePool (Image);
++  if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "LoadImage of %g failed: %r\n", File, Status));
++    return Status;
++  }
++
++  DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "starting %g before BDS is reached: %r\n", File, EFI_SUCCESS));
++  Status = gBS->StartImage (Application, NULL, NULL);
++  DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "the boot manager returned: %r\n", Status));
++  return Status;
++}
++
++EFI_STATUS
++EFIAPI
++OnyxPreBootEntry (
++  IN EFI_HANDLE        ImageHandle,
++  IN EFI_SYSTEM_TABLE  *SystemTable
++  )
++{
++  if (mAttempted) {
++    return EFI_SUCCESS;
++  }
++
++  mAttempted = TRUE;
++
++  DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "the disk stack is dispatched, starting the boot manager here\n"));
++
++  ConnectBlockDevices ();
++  ConnectConsoleInput ();
++  StartApplication ((CONST EFI_GUID *)PcdGetPtr (PcdUniXNUApplicationFile));
++
++  //
++  // Returning is the safe outcome: the dispatch continues into the modules that
++  // follow, and the boot is no worse than it was without this driver.
++  //
++  return EFI_SUCCESS;
++}
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+new file mode 100644
+index 0000000..ee5fdfa
+--- /dev/null
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+@@ -0,0 +1,48 @@
++## @file
++#  onyx pre-BDS start: hand the boot to UniXNU before the module that stalls.
++#
++#  Copyright (c) 2026, UniXNU contributors. All rights reserved.
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++##
++
++[Defines]
++  INF_VERSION    = 0x00010019
++  BASE_NAME      = OnyxPreBootDxe
++  FILE_GUID      = 3A7B1C42-9D68-4E51-8C0F-2B6E5D4A91C3
++  MODULE_TYPE    = DXE_DRIVER
++  VERSION_STRING = 0.1
++  ENTRY_POINT    = OnyxPreBootEntry
++
++[Sources]
++  OnyxPreBootDxe.c
++
++[Packages]
++  MdePkg/MdePkg.dec
++  MdeModulePkg/MdeModulePkg.dec
++  MsCorePkg/MsCorePkg.dec
++  UniXNUPkg/UniXNUPkg.dec
++
++[LibraryClasses]
++  DebugLib
++  MemoryAllocationLib
++  PcdLib
++  UefiBootServicesTableLib
++  UefiDriverEntryPoint
++
++[Protocols]
++  gEfiBlockIoProtocolGuid          ## CONSUMES
++  gEfiFirmwareVolume2ProtocolGuid  ## CONSUMES
++  gEfiSimpleFileSystemProtocolGuid ## CONSUMES
++  gEfiSimpleTextInProtocolGuid     ## CONSUMES
++
++[Pcd]
++  gUniXNUPkgTokenSpaceGuid.PcdUniXNUApplicationFile  ## CONSUMES
++
++#
++# TRUE on purpose: this module is placed in Include/DXE.inc after the disk stack
++# and the console drivers have been dispatched, so a position-based dependency is
++# not needed and any protocol dependency of its own would make it deferrable - the
++# failure mode it exists to work around.
++#
++[Depex]
++  TRUE
+diff --git a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc b/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
+index cb7ef09..5c3e8d9 100644
+--- a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
++++ b/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
+@@ -65,6 +65,13 @@
+   INF MdeModulePkg/Universal/PrintDxe/PrintDxe.inf
+   INF MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
+   INF MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
++  #
++  # Last module before the ones the panel goes grey at. Everything the boot manager
++  # needs is dispatched by now (disk stack, FAT, SimpleFileSystem, the console
++  # drivers), and BdsEntry is only reached if the whole dispatch finishes - which on
++  # this board it does not. See the driver header for the two core-source facts.
++  #
++  INF onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+   INF MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
+ 
+ !if $(USE_CUSTOM_DISPLAY_DRIVER) == 1
+diff --git a/Platforms/Xiaomi/onyxPkg/onyx.dsc b/Platforms/Xiaomi/onyxPkg/onyx.dsc
+index a5fce1e..09412df 100644
+--- a/Platforms/Xiaomi/onyxPkg/onyx.dsc
++++ b/Platforms/Xiaomi/onyxPkg/onyx.dsc
+@@ -127,6 +127,7 @@
+   onyxPkg/Drivers/OnyxBringupReportDxe/OnyxBringupReportDxe.inf
+   UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf
+   onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.inf
++  onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+   UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+   UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+   UniXNUPkg/Application/UniXNU/UniXNU.inf

@@ -50,6 +50,7 @@ SERIES = [
     '0013-onyx-boot-path-host-tests.patch',
     '0014-onyx-device-boot-manager-handoff.patch',
     '0015-onyx-bds-fallback-dxe.patch',
+    '0016-onyx-preboot-app-start.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -66,6 +67,7 @@ TARGETS = {
     '0013-onyx-boot-path-host-tests.patch': 'M',
     '0014-onyx-device-boot-manager-handoff.patch': 'M',
     '0015-onyx-bds-fallback-dxe.patch': 'M',
+    '0016-onyx-preboot-app-start.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -306,6 +308,89 @@ class BdsFallbackTests(unittest.TestCase):
         self.assertEqual(
             [line for line in added if 'OnyxBdsFallbackDxe.inf' in line],
             ['  onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.inf'])
+
+
+class PreBootTests(unittest.TestCase):
+    """0016 starts the application from the dispatch path, at a known position.
+
+    The two facts this driver rests on are in the DXE core, and both are the kind
+    of thing that gets re-learned the expensive way: BdsArch is installed by
+    BdsDxe's driver entry, not when BdsEntry runs, and a timer notification at
+    TPL_CALLBACK is not delivered while a module stalls inside its own entry
+    holding the TPL. So the placement in Include/DXE.inc is the whole design and
+    is pinned here, together with the promise that a failed start changes nothing.
+    """
+
+    PATCH = '0016-onyx-preboot-app-start.patch'
+    DRIVER = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c'
+    INF = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf'
+    DXE = 'Platforms/Xiaomi/onyxPkg/Include/DXE.inc'
+    DSC = 'Platforms/Xiaomi/onyxPkg/onyx.dsc'
+
+    def body(self, path):
+        return '\n'.join(added_source(self.PATCH, path))
+
+    def test_the_module_sits_directly_before_the_graphics_console(self):
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.DXE}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch {self.DXE}')
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        inf = next(index for index, line in enumerate(lines)
+                   if line.startswith('+') and 'OnyxPreBootDxe.inf' in line)
+        self.assertEqual(lines[inf + 1].strip(), 'INF MdeModulePkg/Universal/Console/'
+                         'GraphicsConsoleDxe/GraphicsConsoleDxe.inf',
+                         'the INF must be added directly before GraphicsConsoleDxe: the '
+                         'disk stack, FAT, SimpleFileSystem and the console drivers are all '
+                         'dispatched by then, and the module that follows is the one the '
+                         'panel goes grey at')
+        self.assertTrue(any('ConSplitterDxe' in line for line in lines[:inf]),
+                        'the position has to be after the console stack, not somewhere '
+                        'earlier in the same list')
+
+    def test_the_dependency_expression_stays_true(self):
+        self.assertIn('[Depex]\n  TRUE', self.body(self.INF))
+        self.assertNotIn('gEfiGraphicsOutputProtocolGuid', self.body(self.INF),
+                         'a protocol dependency of its own would make this module '
+                         'deferrable, which is the failure mode it exists to work around')
+
+    def test_the_entry_point_does_not_wait_for_anything(self):
+        body = self.body(self.DRIVER)
+        for forbidden in ('SetTimer', 'CreateEvent', 'CpuDeadLoop', 'gBS->Stall',
+                          'MicroSecondDelay'):
+            self.assertNotIn(forbidden, body,
+                             f'{forbidden} would make this driver wait instead of acting: '
+                             'a waiting trigger cannot fire while the dispatch is stuck')
+        self.assertIn('mAttempted', body, 'a repeated dispatch must not start the '
+                                          'application twice')
+
+    def test_a_failed_start_returns_instead_of_halting(self):
+        body = self.body(self.DRIVER)
+        entry = body.split('OnyxPreBootEntry (', 1)[-1]
+        self.assertIn('return EFI_SUCCESS;', entry,
+                      'returning lets the dispatch continue, so a boot without the '
+                      'application is no worse than one without this patch')
+
+    def test_it_connects_the_devices_bds_would_have_connected(self):
+        body = self.body(self.DRIVER)
+        order = [body.find(call) for call in ('ConnectBlockDevices ();',
+                                              'ConnectConsoleInput ();',
+                                              'StartApplication ((CONST EFI_GUID *)PcdGetPtr')]
+        self.assertTrue(all(index >= 0 for index in order), f'a call is missing: {order}')
+        self.assertEqual(order, sorted(order))
+        self.assertIn('filesystems after connect: %u', body)
+        self.assertIn('input devices after connect: %u', body)
+        self.assertIn('ONYX-PREBOOT: ', body)
+        self.assertNotIn('UefiBootManagerLib', self.body(self.INF))
+
+    def test_the_component_is_listed_once(self):
+        added = added_source(self.PATCH, self.DSC)
+        self.assertEqual([line for line in added if 'OnyxPreBootDxe.inf' in line],
+                         ['  onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf'])
+        for line in added:
+            stripped = line.strip()
+            if stripped.startswith(('gEfiMdePkgTokenSpaceGuid', 'DeviceBootManagerLib|',
+                                    'FdtLib|', 'gUniXNUPkgTokenSpaceGuid.PcdUniXNUDeviceModel')):
+                self.fail(f'0016 re-adds {stripped}, which an earlier patch already provides')
 
 
 class UefiSeriesTests(unittest.TestCase):

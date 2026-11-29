@@ -1068,3 +1068,67 @@ No boot. The grey frame may still arrive before the 30 s timeout, in which case
 the deciding observation is the USB timeline and not the log - a device that never
 returns to fastboot is a different fact from a device that returns at 44 s, and
 neither of them is the menu.
+
+## Round recorded 2026-11-29: `BdsArch` is not `BdsEntry`, and the boot starts before the stall
+
+Reading the DXE core instead of the panel turned two premises inside out, and both
+of them had already been built into firmware.
+
+### `BdsArch` is installed by a driver entry, not by the boot manager
+
+`MdeModulePkg/Universal/BdsDxe/BdsEntry.c` installs `gEfiBdsArchProtocolGuid` and
+says so in its own file header:
+
+> When this module was dispatched by DxeCore, gEfiBdsArchProtocolGuid will be
+> installed. After DxeCore finish DXE phase, gEfiBdsArchProtocolGuid->BdsEntry will
+> be invoked.
+
+And `MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c` calls `gBds->Entry (gBds)` only
+after `CoreDispatcher ()` returns. So "BdsArch is present" means *BdsDxe was
+dispatched*, and nothing more. In this volume `BdsDxe` is the 52nd module while
+the panel log ends around the 57th-60th, so the protocol is installed before the
+failure.
+
+Two consequences, both about code that already exists:
+
+- `0014`'s hand-off runs inside `BdsEntry`. If `BdsEntry` never starts, the hook
+  never runs, which matches every screenshot: no `ONYX-BOOT` marker has ever
+  appeared.
+- `0015`'s fallback stands down when `BdsArch` appears. On this board that is
+  *before* the failure it exists to cover, so the fallback is inert.
+
+### A timer callback cannot be the trigger either
+
+An `EVT_TIMER` notification at `TPL_CALLBACK` is delivered when the TPL drops
+below it. A module that stalls inside its own entry point holds the TPL, so the
+notification is queued and never delivered. A fallback that waits for a timer is
+therefore also inert in exactly the case it was written for.
+
+### So the driver waits for nothing
+
+`0016` adds `OnyxPreBootDxe` and places it in `Include/DXE.inc` directly before
+`GraphicsConsoleDxe` - inner FV index 60, between `ConSplitterDxe` (59) and
+`GraphicsConsoleDxe` (61). By then the disk stack, FAT, `SimpleFileSystem` and the
+console drivers are dispatched, which is everything the application needs, and the
+next module is where the log stops and the screen goes grey. The placement is the
+design: any protocol dependency of its own would make it deferrable.
+
+On entry it connects the block devices and the console input, finds the volume
+that answers `ReadFile()` for `PcdUniXNUApplicationFile`, reads its `PE32`
+section, and `LoadImage`/`StartImage` it. A failed start logs why and returns
+`EFI_SUCCESS`, so the dispatch continues and the boot is no worse than without
+the patch.
+
+- FD `508146aa583ea56e37b8439a1f4c9fa47d3c95c7a1d11108646a9cf4f0de705d`,
+  3,145,728 bytes, shelved as `out/onyx-diag-preboot.fd`; 112 inner FFS, 12
+  `ONYX-PREBOOT` markers, the driver's `DXE_DEPEX` again `PUSH(gEfiPcdProtocolGuid)
+  END`, and `scripts/accept-firmware.py` still resolves the nine required modules.
+- Image `out/onyx-diag-preboot.img`, 20,779,008 bytes, SHA-256
+  `6b0e451e56fc6510c9f1d2d11394165556084a3bc04e38664781a6367dac7633`,
+  `text_offset` zeroed, kernel field re-hashing to that FD at shim offset 256.
+- `docs/bringup/preboot-20261129.json` pre-registers four readings. Silence is one
+  of them: no `ONYX-PREBOOT` line means the dispatch stops earlier than the volume
+  order suggests.
+
+This image replaces the fallback image as the first attempt, because booting the
+fallback can only produce a reading about a mechanism that cannot fire.

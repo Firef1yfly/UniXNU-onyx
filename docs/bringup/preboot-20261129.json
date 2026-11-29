@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "kind": "pre-bds-app-start",
+  "recorded": "2026-11-29T02:12:00Z",
+  "why": "Two facts read out of the DXE core settle why nothing has started UniXNU yet, and neither is about the firmware's depex list. First, gEfiBdsArchProtocolGuid is installed by BdsDxe's driver entry (MdeModulePkg/Universal/BdsDxe/BdsEntry.c installs it and says so in its own file header), while the DXE core calls gBds->Entry only after CoreDispatcher returns (MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c). So BdsArch installed means BdsDxe was dispatched, not that BDS ran: on this board BdsDxe is the 52nd module and the panel log ends around the 57th-60th, so BdsArch is installed before the failure. That makes 0014's hook - which runs inside BdsEntry - unreachable, and it makes 0015's stand-down on BdsArch fire before the failure 0015 exists to cover. Second, an EVT_TIMER notification at TPL_CALLBACK is delivered only when the TPL drops below it, so a module that stalls inside its own entry point holding the TPL also starves 0015's timeout. This driver waits for nothing: it is placed in Include/DXE.inc directly before GraphicsConsoleDxe and starts the application on entry.",
+  "manifest": {
+    "module": "Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe",
+    "patch": "patches/uefi/0016-onyx-preboot-app-start.patch",
+    "ffs_guid": "3A7B1C42-9D68-4E51-8C0F-2B6E5D4A91C3",
+    "log_prefix": "ONYX-PREBOOT: ",
+    "expected_binary_depex": "PUSH(gEfiPcdProtocolGuid) END",
+    "placement": "Include/DXE.inc, directly before MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf",
+    "why_that_position": "Everything the boot manager needs is dispatched by then - the disk stack (DiskIo, Partition, FAT, UFSDxe), SimpleFileSystem, and SimpleTextInOutSerial, PrintDxe, ConPlatformDxe and ConSplitterDxe - and the module that follows is where the panel log stops and the screen goes grey. The position is the design: a protocol dependency of this module's own would make it deferrable, which is the failure mode it exists to work around.",
+    "entry_behaviour": [
+      "connect every BlockIo controller, then count the filesystems",
+      "connect gST->ConsoleInHandle and every SimpleTextIn handle, then count them",
+      "find the firmware volume that answers ReadFile() for PcdUniXNUApplicationFile",
+      "read that file's PE32 section, LoadImage(TRUE, gImageHandle, NULL, ...), StartImage",
+      "on any failure, log why and return EFI_SUCCESS so the dispatch continues"
+    ],
+    "module_index_in_inner_fv": 60,
+    "neighbours_in_inner_fv": {
+      "58": "ConPlatformDxe",
+      "59": "ConSplitterDxe",
+      "60": "OnyxPreBootDxe",
+      "61": "GraphicsConsoleDxe"
+    }
+  },
+  "artefacts": {
+    "fd": {
+      "sha256": "508146aa583ea56e37b8439a1f4c9fa47d3c95c7a1d11108646a9cf4f0de705d",
+      "bytes": 3145728,
+      "shelved_as": "out/onyx-diag-preboot.fd",
+      "inner_ffs": 112,
+      "preboot_ffs": {
+        "bytes": 28758,
+        "sha256": "9c230160a90bac3c0c5cf3a6adef9c448475259134534552a0d750edfa634526",
+        "dxe_depex_bytes": "02f6f0a3134a26f03ef2e0dec512342f3408",
+        "dxe_depex_decoded": "PUSH(gEfiPcdProtocolGuid) END"
+      },
+      "log_markers_in_decompressed_inner_fv": 12,
+      "acceptance": "scripts/accept-firmware.py resolves all nine required modules from the inner volume; it says nothing about dispatch or a boot",
+      "reproducibility": "The FD is not bit-reproducible (the eight PcdDxe CodeView bytes); this hash binds the artefact that was packed, and the driver's placement, depex and marker count were re-read from this exact build."
+    },
+    "image": {
+      "path": "out/onyx-diag-preboot.img",
+      "bytes": 20779008,
+      "sha256": "6b0e451e56fc6510c9f1d2d11394165556084a3bc04e38664781a6367dac7633",
+      "text_offset": 0,
+      "text_offset_zeroed_from": 2802843648,
+      "kernel_field_bytes": 3993161,
+      "kernel_field_fd_sha256_at_offset_256": "508146aa583ea56e37b8439a1f4c9fa47d3c95c7a1d11108646a9cf4f0de705d",
+      "dtb_bytes": 847177
+    }
+  },
+  "predictions": [
+    {
+      "observation": "ONYX-PREBOOT lines appear, then the menu",
+      "interpretation": "the dispatch was reaching at least the 60th module all along and BDS was simply never going to run on this board; the application is startable from there. Milestone 1's menu becomes reachable without a boot manager."
+    },
+    {
+      "observation": "ONYX-PREBOOT lines appear and the log names a failed step (no filesystems, no volume carrying the application, LoadImage failed)",
+      "interpretation": "the hand-off point is reachable and the failure is named rather than grey. Each of those three names a different missing piece."
+    },
+    {
+      "observation": "no ONYX-PREBOOT line at all",
+      "interpretation": "the dispatch never reaches the 60th module, so the stall is earlier than the volume order suggests and this placement cannot work. That is a strictly more informative failure than the grey screen it replaces."
+    },
+    {
+      "observation": "ONYX-PREBOOT tick ... the application starts and returns at once",
+      "interpretation": "the menu declined to run from the dispatch path; its return status is printed. BDS is not adjudicating anything here, so a return means the application itself refused."
+    }
+  ],
+  "next_attempt_order": {
+    "why": "This image replaces the fallback image as the first attempt: 0015 is inert on this board for the two reasons in `why`, so booting it can only produce a reading about a mechanism that cannot fire.",
+    "steps": [
+      {"order": 1, "image": "out/onyx-diag-preboot.img", "sha256": "6b0e451e56fc6510c9f1d2d11394165556084a3bc04e38664781a6367dac7633"},
+      {"order": 2, "image": "out/onyx-diag-gates.img", "sha256": "5e0367e58515597f392448012f533b83e0284a1a33df8142618e5ed715c6ad8f"},
+      {"order": 3, "image": "out/onyx-diag-holdpanel.img", "sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0"}
+    ],
+    "not_a_step": "No flash, no erase, no partition write. Every attempt is `fastboot boot` on a cold-restarted bootloader, bound to the hash above."
+  },
+  "does_not_prove": [
+    "that the application starts or that any menu appears: the predictions above are a pre-registration, not a reading",
+    "that dispatch reaches the 60th module on this board",
+    "anything about authentication: LoadImage of a file in the firmware volume is whatever the DXE core already enforces, unchanged by this driver"
+  ]
+}
