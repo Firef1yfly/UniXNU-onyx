@@ -25,6 +25,7 @@ Three rules follow, and the script enforces all of them:
    fastboot devices            fastboot -s <serial> devices
    fastboot -s <serial> getvar <name>       name from GETVAR_NAMES only
    fastboot -s <serial> reboot-bootloader   only with --cold-restart
+   fastboot -s <serial> reboot              argumentless, control runs only
    fastboot -s <serial> boot <image>        only after the two checks above
    adb devices                 adb -s <serial> devices
    ```
@@ -59,6 +60,50 @@ that flag the record says so, and a `load_error` can only be attributed to
 
 `probe` is read-only and issues no `boot`. `safety` and `attach` issue no device
 command at all.
+
+### The measured control: `control`
+
+A `disconnected_after_boot` verdict says the phone left fastboot, and the board
+then ends up in Android whether or not the image did anything, so the verdict on
+its own cannot separate "the firmware ran and changed the timeline" from "the
+bootloader restarted the phone". `control` supplies the missing yardstick: it
+cold-restarts the bootloader, issues the argumentless `fastboot reboot` (which
+cannot name a target and never loads an image), and times how long the phone
+stays away from fastboot before it reappears on USB as Android.
+
+```sh
+# 2-3 runs, each from its own cold restart, so there is a spread and not a point.
+python3 scripts/device-ladder.py control --serial 5d7b86fd --observe-seconds 150
+
+# Then hand every control record to the boot run it is a yardstick for.
+python3 scripts/device-ladder.py boot \
+  --image /home/firefly/文档/onyx-porting/out/onyx-diag-preboot.img \
+  --confirm-sha256 08fb5f9e947857ee384f8d177acd1989c2bcafa7c39cf6b087a53eb455df3c72 \
+  --cold-restart --control docs/bringup/control-20261129T032838Z.json
+```
+
+`control` writes `docs/bringup/control-<UTC>.json` with `record_kind
+on_device_control`, `image: null`, the same polled timeline, and `timing`:
+`left_fastboot_s`, `android_s`, `away_s` and the sampling `resolution_s` that
+bounds what the numbers can mean. It can never report a pass.
+
+`boot --control` re-hashes each control record, refuses a record of another kind
+instead of silently comparing a run with itself, and stores the comparison and
+the control's SHA-256 inside the boot record, so the yardstick is bound to the
+attempt the same way the image is. The comparison is the image's `away_s`
+against the **observed minimum and maximum** of the controls widened by
+`CONTROL_TOLERANCE_S` (5 s):
+
+| comparison | reading |
+| --- | --- |
+| `slower_than_control` | the firmware changed the timeline by more than the tolerance; this says nothing about which stage ran, and a crash that costs seconds looks the same as progress |
+| `within_control_spread` | not distinguishable from a plain restart: the timeline offers no evidence the image executed |
+| `faster_than_control` | the phone came back sooner than a stock boot does, which is the signature of an early reset |
+| `control_never_reached_android` / `image_never_reached_android` | one side of the subtraction is missing; nothing is compared |
+
+A single control run has no spread, and both the record and the run's warnings
+say so: with one control the tolerance is the entire basis of the comparison.
+
 
 ### Binding the panel to the same record
 
@@ -96,6 +141,7 @@ Only one verdict is positive:
 | `boot_command_timeout` | the transfer itself stalled | cold restart before the next attempt |
 | `cold_restart_failed` | bootloader did not come back | not a usable test target this run |
 | `no_device` | nothing attached | nothing was touched |
+| `plain_reboot_control` | a `control` run measured a stock restart | a yardstick, never a pass |
 
 Two consequences worth stating plainly, because both were paid for in device
 time:

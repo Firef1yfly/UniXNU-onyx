@@ -128,7 +128,7 @@ FORBIDDEN_SUBSTRINGS = (
     "partition",
 )
 
-FASTBOOT_SUBCOMMANDS = ("devices", "getvar", "reboot-bootloader", "boot")
+FASTBOOT_SUBCOMMANDS = ("devices", "getvar", "reboot-bootloader", "reboot", "boot")
 ADB_SUBCOMMANDS = ("devices",)
 DEVICE_TOOLS = ("fastboot", "adb")
 
@@ -139,6 +139,7 @@ DEVICE_COMMAND_TEMPLATES = (
     ("fastboot", "-s", "<serial>", "devices"),
     ("fastboot", "-s", "<serial>", "getvar", "<getvar-name>"),
     ("fastboot", "-s", "<serial>", "reboot-bootloader"),
+    ("fastboot", "-s", "<serial>", "reboot"),
     ("fastboot", "-s", "<serial>", "boot", "<image>"),
     ("adb", "devices"),
     ("adb", "-s", "<serial>", "devices"),
@@ -166,6 +167,10 @@ VERDICT_LOAD_ERROR = "load_error"
 VERDICT_NO_DEVICE = "no_device"
 VERDICT_COLD_RESTART_FAILED = "cold_restart_failed"
 VERDICT_BOOT_TIMEOUT = "boot_command_timeout"
+VERDICT_CONTROL_REBOOT = "plain_reboot_control"
+
+RECORD_KIND_BOOT = "on_device_attempt"
+RECORD_KIND_CONTROL = "on_device_control"
 
 POSITIVE_VERDICTS = (VERDICT_DISCONNECTED,)
 
@@ -259,6 +264,22 @@ VERDICT_INTERPRETATION = {
         "does_not_prove": [
             "whether the image would execute; the device may still hold a partial transfer "
             "and needs a cold restart before the next attempt",
+        ],
+    },
+    VERDICT_CONTROL_REBOOT: {
+        "summary": (
+            "A control run: the bootloader was re-initialised, then it was told to restart "
+            "the installed system, and the time it took to come back on USB as Android was "
+            "measured. No image was downloaded."
+        ),
+        "proves": [
+            "how long this board takes to leave fastboot and reappear as Android when nothing "
+            "but the stock boot chain runs, in this host, cable and bootloader state",
+        ],
+        "does_not_prove": [
+            "anything about any image or about the port; a control is a yardstick, not a result",
+            "that a boot run whose timeline differs by more than the tolerance reached any "
+            "particular stage: it only says the firmware changed the timeline",
         ],
     },
 }
@@ -357,6 +378,13 @@ def assert_allowed_device_command(argv) -> None:
             "`fastboot reboot-bootloader` takes no arguments in this harness",
             arguments=list(argv[index + 1:]),
         )
+    if tool == "fastboot" and subcommand == "reboot" and len(argv) != index + 1:
+        raise Refusal(
+            "unsafe_reboot_argv",
+            "`fastboot reboot` takes no arguments in this harness, so it can only boot the "
+            "installed system and never a named target",
+            arguments=list(argv[index + 1:]),
+        )
     if tool == "fastboot" and subcommand == "devices" and len(argv) != index + 1:
         raise Refusal("unsafe_devices_argv", "`fastboot devices` takes no arguments in this harness")
 
@@ -380,6 +408,8 @@ def assert_safety_boundary() -> None:
             ) from refusal
     if not any("boot" in template for template in DEVICE_COMMAND_TEMPLATES):
         raise AssertionError("the `boot` template vanished from the allowlist")
+    if ("fastboot", "-s", "<serial>", "reboot") not in DEVICE_COMMAND_TEMPLATES:
+        raise AssertionError("the argumentless `reboot` template vanished from the allowlist")
     for token in ("flash", "erase", "oem", "format", "write", "wipe", "sideload"):
         if token not in FORBIDDEN_SUBSTRINGS:
             raise AssertionError(f"{token!r} disappeared from FORBIDDEN_SUBSTRINGS")
@@ -773,6 +803,99 @@ def ended_in(post_observations) -> str:
     return "unknown"
 
 
+def action_timing(timeline, *, phase) -> dict:
+    """Time a run spent away from fastboot, from the sampled observations only.
+
+    `left_fastboot_s` is the first sample with no fastboot device, `android_s` the
+    first later sample that carries an Android USB class, and `away_s` the
+    difference. Every quantity is quantised by the poll interval, so the record
+    carries the interval beside the number instead of pretending to millisecond
+    resolution. Nothing here reads the transfer output: a printed string is not a
+    clock.
+    """
+    series = [observation for observation in timeline if observation["phase"] == phase]
+    left = next((observation for observation in series if not observation["fastboot_present"]),
+                None)
+    android = None
+    if left is not None:
+        android = next(
+            (observation for observation in series
+             if observation["elapsed_s"] >= left["elapsed_s"]
+             and (observation.get("usb") or {}).get("android_class")),
+            None,
+        )
+    away = None
+    if left is not None and android is not None:
+        away = round(android["elapsed_s"] - left["elapsed_s"], 3)
+    return {
+        "phase": phase,
+        "samples": len(series),
+        "left_fastboot_s": None if left is None else left["elapsed_s"],
+        "android_s": None if android is None else android["elapsed_s"],
+        "away_s": away,
+        "resolution_s": None if len(series) < 2 else round(
+            (series[-1]["elapsed_s"] - series[0]["elapsed_s"]) / (len(series) - 1), 3),
+    }
+
+
+CONTROL_TOLERANCE_S = 5.0
+
+COMPARISON_SLOWER = "slower_than_control"
+COMPARISON_WITHIN = "within_control_spread"
+COMPARISON_FASTER = "faster_than_control"
+COMPARISON_NO_IMAGE_RETURN = "image_never_reached_android"
+COMPARISON_NO_CONTROL = "control_never_reached_android"
+
+
+def compare_with_controls(image_timing, controls, *, tolerance=CONTROL_TOLERANCE_S) -> dict:
+    """Compare one boot run's away-from-fastboot time with the control runs' times.
+
+    This is the only host-side observation that separates "the bootloader restarted
+    the phone by itself" from "the image ran and changed the timeline", and it is a
+    timing comparison, not a stage detector. A single control run cannot establish a
+    spread, so the record says how many it used and the tolerance is applied to the
+    observed minimum and maximum rather than to a mean.
+    """
+    control_times = [control["timing"]["away_s"] for control in controls
+                     if (control.get("timing") or {}).get("away_s") is not None]
+    image_away = image_timing.get("away_s")
+    result = {
+        "image_away_s": image_away,
+        "control_away_s": control_times,
+        "control_count": len(controls),
+        "usable_control_count": len(control_times),
+        "tolerance_s": tolerance,
+    }
+    if not control_times:
+        result.update(verdict=COMPARISON_NO_CONTROL, delta_s=None, summary=(
+            "no control run reached Android, so there is no yardstick to compare against"))
+        return result
+    if image_away is None:
+        result.update(verdict=COMPARISON_NO_IMAGE_RETURN, delta_s=None, summary=(
+            "the boot run never reappeared as Android inside its window, so there is "
+            "nothing to subtract from the control"))
+        return result
+    low, high = min(control_times), max(control_times)
+    result["delta_s"] = round(image_away - high, 3)
+    if image_away > high + tolerance:
+        result["verdict"] = COMPARISON_SLOWER
+        result["summary"] = (
+            f"the boot run stayed off fastboot {round(image_away - high, 3)}s longer than the "
+            f"slowest control ({high}s), beyond the {tolerance}s tolerance")
+    elif image_away < low - tolerance:
+        result["verdict"] = COMPARISON_FASTER
+        result["delta_s"] = round(image_away - low, 3)
+        result["summary"] = (
+            f"the boot run came back {round(low - image_away, 3)}s sooner than the fastest "
+            f"control ({low}s), beyond the {tolerance}s tolerance")
+    else:
+        result["verdict"] = COMPARISON_WITHIN
+        result["summary"] = (
+            f"the boot run's {image_away}s sits inside the control range {low}..{high}s "
+            f"widened by {tolerance}s, so the timeline alone does not show the image ran")
+    return result
+
+
 def classify_verdict(*, timeline, boot, cold_restart, pre_present, min_absence_seconds) -> dict:
     """Derive the verdict from the observation record, never from the OKAY string.
 
@@ -874,10 +997,12 @@ def classify_verdict(*, timeline, boot, cold_restart, pre_present, min_absence_s
 # --------------------------------------------------------------------------
 
 def build_record(*, image_info, confirmation, safety, bootloader, pre_state, post_state,
-                 timeline, boot, verdict, warnings, argv, options) -> dict:
-    return {
+                 timeline, boot, verdict, warnings, argv, options,
+                 record_kind="on_device_attempt", action=None, timing=None, controls=None,
+                 comparison=None) -> dict:
+    record = {
         "schema_version": 1,
-        "record_kind": "on_device_attempt",
+        "record_kind": record_kind,
         "generated_at": utc_now(),
         "evidence_class": (
             "on-device observation captured by scripts/device-ladder.py; the module's own "
@@ -890,7 +1015,7 @@ def build_record(*, image_info, confirmation, safety, bootloader, pre_state, pos
             "device_repo": str(DEVICE),
             "options": options,
         },
-        "image": {
+        "image": None if image_info is None else {
             "path": image_info["path"],
             "bytes": image_info["size"],
             "sha256": image_info["sha256"],
@@ -906,13 +1031,22 @@ def build_record(*, image_info, confirmation, safety, bootloader, pre_state, pos
         "verdict": verdict,
         "warnings": warnings,
     }
+    if action is not None:
+        record["action"] = action
+    if timing is not None:
+        record["timing"] = timing
+    if controls is not None:
+        record["controls"] = controls
+    if comparison is not None:
+        record["control_comparison"] = comparison
+    return record
 
 
-def record_path(directory: Path) -> Path:
+def record_path(directory: Path, prefix: str = "ladder") -> Path:
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    candidate = directory / f"ladder-{stamp}.json"
+    candidate = directory / f"{prefix}-{stamp}.json"
     suffix = 2
     while candidate.exists():
         candidate = directory / f"ladder-{stamp}-{suffix}.json"
@@ -920,8 +1054,8 @@ def record_path(directory: Path) -> Path:
     return candidate
 
 
-def write_record(record: dict, directory: Path) -> Path:
-    path = record_path(directory)
+def write_record(record: dict, directory: Path, prefix: str = "ladder") -> Path:
+    path = record_path(directory, prefix)
     path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
     return path
 
@@ -1109,6 +1243,64 @@ def run_attach(args) -> int:
     return EXIT_POSITIVE
 
 
+def resolve_serial(pre_devices, requested) -> str:
+    """Pick the one attached serial, or refuse rather than guess."""
+    serials = [device["serial"] for device in pre_devices]
+    if requested:
+        if requested not in serials:
+            raise Refusal(
+                "serial_not_present",
+                f"--serial {requested!r} is not among the attached fastboot devices {serials}",
+                serials=serials,
+            )
+        return requested
+    if len(pre_devices) == 1:
+        return serials[0]
+    raise Refusal(
+        "ambiguous_devices",
+        "more than one fastboot device is attached "
+        f"({serials}); pass --serial, because this harness will not guess which phone "
+        "receives the image",
+        serials=serials,
+    )
+
+
+def cold_restart_sequence(*, serial, enabled, timeout, settle_timeout, poll_interval,
+                          commands_log, timeline, started) -> dict:
+    """`fastboot reboot-bootloader`, then poll until the bootloader is usable again.
+
+    Shared by the boot and control runs so both bind their observation to a
+    bootloader in the same state; a control that skipped this would measure a
+    different thing from the run it is the yardstick for.
+    """
+    bootloader = {"requested": bool(enabled), "performed": False, "fresh": False,
+                  "succeeded": False, "serial": serial}
+    if not enabled:
+        return bootloader
+    restart = run_device_command(_fastboot_argv(serial, "reboot-bootloader"),
+                                 timeout=timeout, commands_log=commands_log)
+    bootloader["performed"] = True
+    bootloader["command"] = restart
+    deadline = time.monotonic() + settle_timeout
+    reappeared = False
+    while time.monotonic() < deadline:
+        observation = observe_once(serial=serial, commands_log=commands_log,
+                                   phase="cold_restart", started=started)
+        timeline.append(observation)
+        if observation["fastboot_present"]:
+            reappeared = True
+            break
+        time.sleep(poll_interval)
+    bootloader["succeeded"] = reappeared
+    bootloader["fresh"] = bool(reappeared and restart["exit_code"] == 0)
+    if not reappeared:
+        bootloader["failure"] = (
+            f"the bootloader did not reappear in fastboot within {settle_timeout}s"
+        )
+        bootloader["failure_utc"] = utc_now()
+    return bootloader
+
+
 def run_boot(args, argv=None) -> int:
     commands_log = []
     image_path = args.image.expanduser()
@@ -1129,6 +1321,7 @@ def run_boot(args, argv=None) -> int:
         "matches": True,
     }
     safety = safety_summary()
+    controls = load_control_records(getattr(args, "control", None))
 
     started = time.monotonic()
     timeline = []
@@ -1153,50 +1346,17 @@ def run_boot(args, argv=None) -> int:
                                    "fresh": False, "succeeded": False},
                        pre_state=pre_state, post_state=None, timeline=timeline, boot=None,
                        verdict=verdict, warnings=warnings, commands_log=commands_log)
-    if args.serial:
-        serials = [device["serial"] for device in pre_devices]
-        if args.serial not in serials:
-            raise Refusal(
-                "serial_not_present",
-                f"--serial {args.serial!r} is not among the attached fastboot devices {serials}",
-                serials=serials,
-            )
-        serial = args.serial
-    elif len(pre_devices) == 1:
-        serial = pre_devices[0]["serial"]
-    else:
-        raise Refusal(
-            "ambiguous_devices",
-            "more than one fastboot device is attached "
-            f"({[d['serial'] for d in pre_devices]}); pass --serial, because this harness will "
-            "not guess which phone receives the image",
-            serials=[device["serial"] for device in pre_devices],
-        )
-
-    bootloader = {"requested": args.cold_restart, "performed": False, "fresh": False,
-                  "succeeded": False, "serial": serial}
-    if args.cold_restart:
-        restart = run_device_command(_fastboot_argv(serial, "reboot-bootloader"),
-                                     timeout=args.boot_timeout, commands_log=commands_log)
-        bootloader["performed"] = True
-        bootloader["command"] = restart
-        deadline = time.monotonic() + args.cold_restart_timeout
-        reappeared = False
-        while time.monotonic() < deadline:
-            observation = observe_once(serial=serial, commands_log=commands_log,
-                                       phase="cold_restart", started=started)
-            timeline.append(observation)
-            if observation["fastboot_present"]:
-                reappeared = True
-                break
-            time.sleep(args.poll_interval)
-        bootloader["succeeded"] = reappeared
-        bootloader["fresh"] = bool(reappeared and restart["exit_code"] == 0)
-        if not reappeared:
-            bootloader["failure"] = (
-                f"the bootloader did not reappear in fastboot within {args.cold_restart_timeout}s"
-            )
-            bootloader["failure_utc"] = utc_now()
+    serial = resolve_serial(pre_devices, args.serial)
+    bootloader = cold_restart_sequence(
+        serial=serial,
+        enabled=args.cold_restart,
+        timeout=args.boot_timeout,
+        settle_timeout=args.cold_restart_timeout,
+        poll_interval=args.poll_interval,
+        commands_log=commands_log,
+        timeline=timeline,
+        started=started,
+    )
     if not bootloader["fresh"]:
         warnings.append(
             "the bootloader was not freshly re-initialised in this run; the record's device "
@@ -1246,14 +1406,20 @@ def run_boot(args, argv=None) -> int:
             "the positive observation was taken without a cold restart; re-run with "
             "--cold-restart before treating it as comparable to earlier runs"
         )
+    timing = action_timing(timeline, phase="post_boot")
+    comparison = compare_with_controls(timing, controls) if controls else None
+    if comparison is not None:
+        warnings.extend(comparison_warnings(comparison))
     return _finish(args, argv=argv, image_info=image_info, confirmation=confirmation,
                    safety=safety, bootloader=bootloader, pre_state=pre_state, post_state=post_state,
                    timeline=timeline, boot=boot, verdict=verdict, warnings=warnings,
-                   commands_log=commands_log)
+                   commands_log=commands_log, record_kind=RECORD_KIND_BOOT, timing=timing,
+                   controls=controls, comparison=comparison)
 
 
 def _finish(args, *, argv=None, image_info, confirmation, safety, bootloader, pre_state, post_state,
-            timeline, boot, verdict, warnings, commands_log) -> int:
+            timeline, boot, verdict, warnings, commands_log, record_kind=RECORD_KIND_BOOT,
+            action=None, timing=None, controls=None, comparison=None) -> int:
     safety = {**safety, "device_commands_run": commands_log}
     record = build_record(
         image_info=image_info,
@@ -1268,15 +1434,21 @@ def _finish(args, *, argv=None, image_info, confirmation, safety, bootloader, pr
         warnings=warnings,
         argv=list(argv or []),
         options={
-            "cold_restart": args.cold_restart,
+            "cold_restart": getattr(args, "cold_restart", bootloader.get("requested", False)),
             "observe_seconds": args.observe_seconds,
             "poll_interval": args.poll_interval,
             "boot_timeout": args.boot_timeout,
             "cold_restart_timeout": args.cold_restart_timeout,
-            "min_absence_seconds": args.min_absence_seconds,
+            "min_absence_seconds": getattr(args, "min_absence_seconds", None),
         },
+        record_kind=record_kind,
+        action=action,
+        timing=timing,
+        controls=controls,
+        comparison=comparison,
     )
-    path = write_record(record, args.record_dir)
+    path = write_record(record, args.record_dir,
+                        "control" if record_kind == RECORD_KIND_CONTROL else "ladder")
     summary = {
         "record": str(path),
         "record_dir": str(args.record_dir),
@@ -1286,12 +1458,184 @@ def _finish(args, *, argv=None, image_info, confirmation, safety, bootloader, pr
         "proves": verdict["proves"],
         "does_not_prove": verdict["does_not_prove"],
         "warnings": warnings,
-        "image_sha256": image_info["sha256"],
+        "image_sha256": None if image_info is None else image_info["sha256"],
         "bootloader_fresh": bootloader["fresh"],
+        "record_kind": record_kind,
+        "timing": timing,
+        "control_comparison": comparison,
         "device_commands": commands_log,
     }
     print(json.dumps(summary, sort_keys=True, ensure_ascii=False))
     return EXIT_POSITIVE if verdict["positive"] else EXIT_NOT_PROVEN
+
+
+def load_control_records(paths) -> list:
+    """Read the control records given to `boot --control`.
+
+    A control record is only usable if it says it is one: the same hash-bound file
+    produced by `control`. Anything else is refused rather than silently compared,
+    because a boot record passed here would compare a run with itself.
+    """
+    if not paths:
+        return []
+    controls = []
+    for raw in paths:
+        path = Path(raw).expanduser()
+        if not path.exists():
+            raise Refusal("control_missing", f"control record {str(path)!r} does not exist",
+                          control=str(path))
+        try:
+            document = json.loads(path.read_text())
+        except (ValueError, OSError) as error:
+            raise Refusal("control_unreadable",
+                          f"control record {str(path)!r} is not readable JSON: {error}",
+                          control=str(path)) from error
+        if document.get("record_kind") != RECORD_KIND_CONTROL:
+            raise Refusal(
+                "control_wrong_kind",
+                f"{str(path)!r} is a {document.get('record_kind')!r} record, not a "
+                f"{RECORD_KIND_CONTROL!r} one; a control must have been produced by `control`",
+                control=str(path),
+                record_kind=document.get("record_kind"),
+            )
+        controls.append({
+            "path": str(path.resolve()),
+            "sha256": sha256_file(path),
+            "verdict": (document.get("verdict") or {}).get("code"),
+            "timing": document.get("timing") or {},
+        })
+    return controls
+
+
+def comparison_warnings(comparison) -> list[str]:
+    """What a timing comparison must not be read as, stated beside the numbers."""
+    code = comparison.get("verdict")
+    warnings = []
+    if code == COMPARISON_SLOWER:
+        warnings.append(
+            "the boot run's timeline differs from the control by more than the tolerance, "
+            "which says the firmware changed the timeline and nothing more: it does not say "
+            "which stage ran, and a crash that costs seconds looks the same as progress"
+        )
+    if code in (COMPARISON_WITHIN, COMPARISON_FASTER):
+        warnings.append(
+            "the boot run's timeline is not distinguishable from a plain reboot, so the "
+            "timeline offers no evidence that the image executed"
+        )
+    if comparison.get("usable_control_count", 0) < 2:
+        warnings.append(
+            f"only {comparison.get('usable_control_count', 0)} control run(s) reached Android, "
+            "so there is no spread; the tolerance is the whole basis of the comparison and a "
+            "repeat control is needed before treating a difference as real"
+        )
+    return warnings
+
+
+def run_control(args, argv=None) -> int:
+    """Measure how long a plain reboot takes, for a boot run to be compared against."""
+    commands_log = []
+    check_no_forbidden_argument([args.serial])
+    safety = safety_summary()
+    started = time.monotonic()
+    timeline = []
+    warnings = []
+
+    pre_result, pre_devices = list_fastboot_devices(commands_log=commands_log)
+    pre_state = {
+        "utc": utc_now(),
+        "fastboot_devices": pre_devices,
+        "fastboot_raw": (pre_result["stdout"] + pre_result["stderr"]).strip(),
+        "fastboot_exit_code": pre_result["exit_code"],
+        "usb": usb_snapshot(),
+    }
+    if not pre_devices:
+        verdict = _control_verdict(VERDICT_NO_DEVICE, timing=None)
+        return _finish(args, argv=argv, image_info=None, confirmation=None, safety=safety,
+                       bootloader={"requested": True, "performed": False, "fresh": False,
+                                   "succeeded": False},
+                       pre_state=pre_state, post_state=None, timeline=timeline, boot=None,
+                       verdict=verdict, warnings=warnings, commands_log=commands_log,
+                       record_kind=RECORD_KIND_CONTROL, action="reboot", timing=None)
+
+    serial = resolve_serial(pre_devices, args.serial)
+    bootloader = cold_restart_sequence(
+        serial=serial,
+        enabled=True,
+        timeout=args.boot_timeout,
+        settle_timeout=args.cold_restart_timeout,
+        poll_interval=args.poll_interval,
+        commands_log=commands_log,
+        timeline=timeline,
+        started=started,
+    )
+    if not bootloader["succeeded"]:
+        verdict = _control_verdict(VERDICT_COLD_RESTART_FAILED, timing=None)
+        post_state = {"utc": utc_now(), "fastboot_devices": [], "usb": usb_snapshot()}
+        return _finish(args, argv=argv, image_info=None, confirmation=None, safety=safety,
+                       bootloader=bootloader, pre_state=pre_state, post_state=post_state,
+                       timeline=timeline, boot=None, verdict=verdict, warnings=warnings,
+                       commands_log=commands_log, record_kind=RECORD_KIND_CONTROL,
+                       action="reboot", timing=None)
+
+    # The only device command this subcommand adds: a restart of the installed
+    # system. It cannot name a target, so it can never load an image.
+    reboot = run_device_command(_fastboot_argv(serial, "reboot"),
+                               timeout=args.boot_timeout, commands_log=commands_log)
+    reboot["started_utc"] = utc_now()
+    timeline.append(observe_once(serial=serial, commands_log=commands_log,
+                                 phase="post_reboot", started=started))
+    deadline = time.monotonic() + args.observe_seconds
+    while time.monotonic() < deadline:
+        time.sleep(args.poll_interval)
+        timeline.append(observe_once(serial=serial, commands_log=commands_log,
+                                     phase="post_reboot", started=started))
+    timing = action_timing(timeline, phase="post_reboot")
+    post_observations = [observation for observation in timeline
+                         if observation["phase"] == "post_reboot"]
+    post_state = {
+        "utc": utc_now(),
+        "fastboot_devices": ([{"serial": s} for s in post_observations[-1]["fastboot_serials"]]
+                             if post_observations else []),
+        "usb": post_observations[-1]["usb"] if post_observations else usb_snapshot(),
+    }
+    if timing["away_s"] is None:
+        warnings.append(
+            "the control run did not reappear as Android inside the window, so it yields no "
+            "yardstick; re-run the control before comparing a boot run against it"
+        )
+    verdict = _control_verdict(VERDICT_CONTROL_REBOOT, timing=timing)
+    return _finish(args, argv=argv, image_info=None, confirmation=None, safety=safety,
+                   bootloader=bootloader, pre_state=pre_state, post_state=post_state,
+                   timeline=timeline, boot=reboot, verdict=verdict, warnings=warnings,
+                   commands_log=commands_log, record_kind=RECORD_KIND_CONTROL,
+                   action="reboot", timing=timing)
+
+
+def _control_verdict(code, *, timing) -> dict:
+    interpretation = VERDICT_INTERPRETATION[code]
+    proves = list(interpretation["proves"])
+    does_not_prove = list(interpretation["does_not_prove"])
+    summary = interpretation["summary"]
+    if code == VERDICT_CONTROL_REBOOT and timing is not None:
+        if timing.get("away_s") is None:
+            summary = ("The control restart left fastboot but never reappeared as Android "
+                       "inside the observation window.")
+        else:
+            summary = (
+                "The phone left fastboot and reappeared as Android "
+                f"{timing['away_s']}s later after a plain restart of the installed system."
+            )
+    return {
+        "code": code,
+        "summary": summary,
+        "proves": proves,
+        "does_not_prove": does_not_prove,
+        "positive": False,
+        "evidence": [] if timing is None else [
+            f"away_s {timing.get('away_s')} at a {timing.get('resolution_s')}s sampling resolution",
+        ],
+        "anomalies": [],
+    }
 
 
 def run_safety(args) -> int:
@@ -1347,6 +1691,29 @@ def build_parser() -> argparse.ArgumentParser:
                            "(default 10)")
     boot.add_argument("--record-dir", type=Path, default=DEFAULT_RECORD_DIR,
                       help="where ladder-<UTC>.json is written (default docs/bringup)")
+    boot.add_argument("--control", type=Path, action="append", default=None,
+                      help="a control-<UTC>.json from `control`; repeat to compare against the "
+                           "whole spread of control runs")
+
+    control = subparsers.add_parser(
+        "control",
+        help="measure how long a plain restart takes, to compare a boot run against",
+        description="Cold-restart the bootloader, then `fastboot reboot` the installed "
+                    "system and time how long the phone stays away from fastboot before it "
+                    "reappears as Android. No image is downloaded; the result is a yardstick, "
+                    "never a pass.",
+    )
+    control.add_argument("--serial", help="target serial; required when more than one is attached")
+    control.add_argument("--observe-seconds", type=float, default=120.0,
+                         help="how long to poll after the restart (default 120)")
+    control.add_argument("--poll-interval", type=float, default=1.0,
+                         help="seconds between observations (default 1.0)")
+    control.add_argument("--boot-timeout", type=float, default=180.0,
+                         help="timeout for each device command (default 180)")
+    control.add_argument("--cold-restart-timeout", type=float, default=60.0,
+                         help="how long to wait for the bootloader to reappear (default 60)")
+    control.add_argument("--record-dir", type=Path, default=DEFAULT_RECORD_DIR,
+                         help="where control-<UTC>.json is written (default docs/bringup)")
 
     subparsers.add_parser(
         "safety",
@@ -1386,6 +1753,8 @@ def main(argv=None) -> int:
             return run_probe(args)
         if args.command == "boot":
             return run_boot(args, argv)
+        if args.command == "control":
+            return run_control(args, argv)
         if args.command == "attach":
             return run_attach(args)
         return run_safety(args)

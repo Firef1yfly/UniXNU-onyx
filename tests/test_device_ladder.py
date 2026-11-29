@@ -58,15 +58,24 @@ case "$sub" in
   devices)
     bump
     post=0
-    if [ -e "$STUB_STATE/booted" ]; then
+    if [ -e "$STUB_STATE/booted" ] || [ -e "$STUB_STATE/rebooted" ]; then
       p=$(cat "$STUB_STATE/post_count" 2>/dev/null || echo 0)
       echo $((p+1)) > "$STUB_STATE/post_count"
       post=$((p+1))
+      # Optionally make Android appear on the STUB_ANDROID_AT-th post-action
+      # sample, counted from the stub's own call counter rather than from the
+      # clock, so the timing assertions do not depend on how fast the host is.
+      if [ -n "${STUB_ANDROID_AT:-}" ] && [ "$post" -ge "$STUB_ANDROID_AT" ]; then
+        mkdir -p "$STUB_USB/android"
+        printf '18d1\n' > "$STUB_USB/android/idVendor"
+        printf '4e11\n' > "$STUB_USB/android/idProduct"
+      fi
     fi
     case "$STUB_SCENARIO" in
       no_device) exit 0;;
       cold_restart_never_returns) [ -e "$STUB_STATE/restarted" ] && exit 0;;
       boot_then_gone) [ "$post" -gt 0 ] && exit 0;;
+      reboot_then_gone) [ -e "$STUB_STATE/rebooted" ] && exit 0;;
       gap_then_return) [ -e "$STUB_STATE/booted" ] && [ "$post" -le 2 ] && exit 0;;
     esac
     for s in $serials; do printf '%s\tfastboot\n' "$s"; done
@@ -78,6 +87,10 @@ case "$sub" in
   reboot-bootloader)
     touch "$STUB_STATE/restarted"
     echo "Rebooting into bootloader                          OKAY [  0.004s]"
+    exit 0;;
+  reboot)
+    echo "Rebooting                                          OKAY [  0.001s]"
+    touch "$STUB_STATE/rebooted"
     exit 0;;
   boot)
     case "$STUB_SCENARIO" in
@@ -172,6 +185,7 @@ class LadderCase(unittest.TestCase):
             "STUB_STATE": str(self.state),
             "STUB_SCENARIO": scenario or self.scenario,
             "LADDER_USB_ROOT": str(self.usb),
+            "STUB_USB": str(self.usb),
             "HOME": str(self.tmp),
         }
         if env:
@@ -419,6 +433,191 @@ class VerdictTests(LadderCase):
         self.assertTrue(any("plain reboot" in warning for warning in record["warnings"]))
 
 
+class ControlTests(LadderCase):
+    """The control run is a yardstick: it must never load an image of its own."""
+
+    def control(self, *extra, env=None, scenario=None):
+        return self.run_ladder(
+            "control",
+            "--record-dir", str(self.records),
+            "--poll-interval", "0.05",
+            "--observe-seconds", "0.6",
+            "--cold-restart-timeout", "0.6",
+            "--boot-timeout", "10",
+            *extra,
+            scenario=scenario,
+            env=env,
+        )
+
+    def control_records(self):
+        return sorted(self.records.glob("control-*.json"))
+
+    def single_control(self):
+        records = self.control_records()
+        self.assertEqual(len(records), 1, f"expected one control record, found {records}")
+        return json.loads(records[0].read_text())
+
+    def test_control_records_a_plain_restart_and_downloads_nothing(self):
+        code, stdout, _ = self.control()
+        self.assertEqual(code, LADDER.EXIT_NOT_PROVEN,
+                         "a control is a yardstick and must never report a pass")
+        record = self.single_control()
+        self.assertEqual(record["record_kind"], "on_device_control")
+        self.assertIsNone(record["image"], "a control has no image to bind")
+        self.assertEqual(record["verdict"]["code"], "plain_reboot_control")
+        self.assertFalse(record["verdict"]["positive"])
+        self.assertTrue(any(" reboot" in call for call in self.fastboot_calls()),
+                        "the control must issue the argumentless reboot")
+        self.assertEqual([call for call in self.fastboot_calls() if " boot " in call], [],
+                         "a control must never download an image")
+        self.assertEqual(record["action"], "reboot")
+
+    def test_control_measures_the_away_time_from_samples(self):
+        code, stdout, _ = self.control(scenario="reboot_then_gone",
+                                       env={"STUB_ANDROID_AT": "4"})
+        self.assertEqual(code, LADDER.EXIT_NOT_PROVEN)
+        record = self.single_control()
+        timing = record["timing"]
+        self.assertIsNotNone(timing["away_s"], "Android appeared, so the away time exists")
+        self.assertGreater(timing["away_s"], 0)
+        self.assertIsNotNone(timing["left_fastboot_s"])
+        self.assertIsNotNone(timing["resolution_s"], "the quantisation must be recorded")
+        self.assertIn("reappeared as Android", record["verdict"]["summary"])
+        summary = json.loads(stdout)
+        self.assertEqual(summary["record_kind"], "on_device_control")
+
+    def test_a_control_that_never_reaches_android_warns_instead_of_scoring(self):
+        code, _, _ = self.control(scenario="reboot_then_gone")
+        self.assertEqual(code, LADDER.EXIT_NOT_PROVEN)
+        record = self.single_control()
+        self.assertIsNone(record["timing"]["away_s"])
+        self.assertTrue(any("no yardstick" in note for note in record["warnings"]))
+
+    def test_control_refuses_when_no_device_is_attached(self):
+        code, _, _ = self.control(scenario="no_device")
+        self.assertEqual(code, LADDER.EXIT_NOT_PROVEN)
+        record = self.single_control()
+        self.assertEqual(record["verdict"]["code"], "no_device")
+        self.assertEqual([call for call in self.fastboot_calls() if " reboot" in call], [],
+                         "an absent device must not be sent a restart")
+
+
+class ControlComparisonTests(LadderCase):
+    """`boot --control` binds measured control records, and refuses anything else."""
+
+    def observation(self, elapsed, *, present, android=False, phase="post_boot"):
+        usb = {"available": True, "devices": ["18d1:4e11"] if android else []}
+        if android:
+            usb["android_class"] = ["18d1:4e11"]
+        return {"phase": phase, "utc": "2026-11-29T00:00:00.000000Z", "elapsed_s": elapsed,
+                "fastboot_present": present, "fastboot_serials": [SERIAL] if present else [],
+                "fastboot_exit_code": 0, "usb": usb}
+
+    def test_away_time_is_the_gap_between_leaving_and_android(self):
+        timeline = [self.observation(0.0, present=True),
+                    self.observation(1.0, present=False),
+                    self.observation(2.0, present=False),
+                    self.observation(3.0, present=False, android=True)]
+        timing = LADDER.action_timing(timeline, phase="post_boot")
+        self.assertEqual(timing["left_fastboot_s"], 1.0)
+        self.assertEqual(timing["android_s"], 3.0)
+        self.assertEqual(timing["away_s"], 2.0)
+
+    def test_android_before_the_device_leaves_fastboot_is_not_a_timing(self):
+        timeline = [self.observation(0.0, present=True, android=True),
+                    self.observation(1.0, present=False)]
+        timing = LADDER.action_timing(timeline, phase="post_boot")
+        self.assertIsNone(timing["away_s"])
+        self.assertIsNone(timing["android_s"])
+
+    def control(self, away, *, count=1, record_kind="on_device_control"):
+        records = []
+        for index in range(count):
+            path = self.tmp / f"control-{index}.json"
+            path.write_text(json.dumps({
+                "schema_version": 1,
+                "record_kind": record_kind,
+                "verdict": {"code": "plain_reboot_control"},
+                "timing": {"away_s": away},
+            }))
+            records.append(str(path))
+        return records
+
+    def compare(self, image_away, control_aways, *, tolerance=5.0):
+        controls = [{"path": f"c{index}", "timing": {"away_s": value}}
+                    for index, value in enumerate(control_aways)]
+        return LADDER.compare_with_controls({"away_s": image_away}, controls,
+                                            tolerance=tolerance)
+
+    def test_a_boot_run_inside_the_control_spread_proves_nothing(self):
+        result = self.compare(45.0, [44.0])
+        self.assertEqual(result["verdict"], "within_control_spread")
+        notes = LADDER.comparison_warnings(result)
+        self.assertTrue(any("no evidence that the image executed" in note for note in notes))
+
+    def test_a_boot_run_slower_than_the_control_changed_the_timeline(self):
+        result = self.compare(59.1, [44.0])
+        self.assertEqual(result["verdict"], "slower_than_control")
+        self.assertAlmostEqual(result["delta_s"], 15.1, places=3)
+        notes = LADDER.comparison_warnings(result)
+        self.assertTrue(any("does not say which stage ran" in note for note in notes),
+                        "the difference must not be promoted into a stage verdict")
+
+    def test_the_tolerance_is_applied_to_the_control_range(self):
+        self.assertEqual(self.compare(49.0, [44.0], tolerance=5.0)["verdict"],
+                         "within_control_spread")
+        self.assertEqual(self.compare(49.5, [44.0], tolerance=5.0)["verdict"],
+                         "slower_than_control")
+        self.assertEqual(self.compare(38.0, [44.0], tolerance=5.0)["verdict"],
+                         "faster_than_control")
+        self.assertEqual(self.compare(45.0, [40.0, 55.0])["verdict"],
+                         "within_control_spread",
+                         "the spread is the observed minimum and maximum, not the mean")
+
+    def test_a_single_control_is_flagged_as_having_no_spread(self):
+        result = self.compare(59.1, [44.0])
+        notes = LADDER.comparison_warnings(result)
+        self.assertTrue(any("no spread" in note for note in notes))
+
+    def test_a_control_that_never_reached_android_cannot_be_compared(self):
+        result = self.compare(59.1, [None])
+        self.assertEqual(result["verdict"], "control_never_reached_android")
+
+    def test_a_boot_run_that_never_returned_cannot_be_compared(self):
+        result = self.compare(None, [44.0])
+        self.assertEqual(result["verdict"], "image_never_reached_android")
+
+    def test_boot_binds_a_measured_control_record(self):
+        controls = self.control(44.0)
+        code, stdout, _ = self.boot("--control", controls[0], scenario="boot_then_gone",
+                                    env={"STUB_ANDROID_AT": "4"})
+        record = self.single_record()
+        comparison = record["control_comparison"]
+        self.assertIsNotNone(comparison, "the comparison must be in the record, not only stdout")
+        self.assertEqual(comparison["control_count"], 1)
+        self.assertEqual(comparison["usable_control_count"], 1)
+        self.assertEqual(comparison["control_away_s"], [44.0])
+        self.assertIn(comparison["verdict"], ("within_control_spread", "slower_than_control",
+                                              "faster_than_control"))
+        self.assertEqual(record["controls"][0]["sha256"],
+                         LADDER.sha256_file(Path(controls[0])),
+                         "the bound control must be named by hash, like the image")
+
+    def test_boot_refuses_a_record_that_is_not_a_control(self):
+        wrong = self.tmp / "ladder-x.json"
+        wrong.write_text(json.dumps({"schema_version": 1, "record_kind": "on_device_attempt",
+                                     "timing": {"away_s": 1.0}}))
+        code, stdout, stderr = self.boot("--control", str(wrong))
+        self.assert_refused(code, listing_allowed=True)
+        self.assertIn("control_wrong_kind", stdout)
+        self.assertIn("on_device_attempt", stdout)
+
+    def test_boot_refuses_a_missing_control_record(self):
+        code, stdout, _ = self.boot("--control", str(self.tmp / "nothing.json"))
+        self.assert_refused(code, listing_allowed=True)
+        self.assertIn("control_missing", stdout)
+
+
 class RecordTests(LadderCase):
     REQUIRED_KEYS = (
         "schema_version", "record_kind", "generated_at", "evidence_class", "host",
@@ -631,6 +830,20 @@ class SafetyBoundaryTests(unittest.TestCase):
         with self.assertRaises(LADDER.Refusal) as caught:
             LADDER.assert_allowed_device_command(["fastboot", "getvar", "all"])
         self.assertEqual(caught.exception.code, "unsafe_getvar")
+
+    def test_reboot_takes_no_argument_and_cannot_name_a_target(self):
+        LADDER.assert_allowed_device_command(["fastboot", "-s", SERIAL, "reboot"])
+        with self.assertRaises(LADDER.Refusal) as caught:
+            LADDER.assert_allowed_device_command(
+                ["fastboot", "-s", SERIAL, "reboot", "bootloader"])
+        self.assertEqual(caught.exception.code, "unsafe_reboot_argv")
+
+    def test_the_reboot_template_is_part_of_the_audited_allowlist(self):
+        self.assertIn(("fastboot", "-s", "<serial>", "reboot"),
+                      LADDER.DEVICE_COMMAND_TEMPLATES)
+        summary = LADDER.safety_summary()
+        self.assertIn("fastboot -s <serial> reboot", summary["device_command_templates"])
+        self.assertFalse(summary["partition_writes_possible"])
 
     def test_boot_takes_exactly_one_trailing_argument(self):
         with self.assertRaises(LADDER.Refusal) as caught:
