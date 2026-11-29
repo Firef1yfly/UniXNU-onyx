@@ -39,12 +39,18 @@ both of these are true:
 - the `porting-record / Porting record` check is green, and
 - the area findings it touched were updated in the same commits (see below).
 
-Run the same two checks locally before you push — CI runs exactly them:
+Run both checks locally before you push:
 
 ```sh
 cd tests && python3 -m unittest discover          # the host suite
 python3 ../UniXNU/scripts/porting-record.py check --device . --base origin/main
 ```
+
+CI runs the second one and only the second one: the `porting-record` workflow
+checks out UniXNU and this repository and validates the record. The host suite is
+not run by CI — it needs checkouts CI does not have, and the device-facing parts
+of it are mocked anyway — so a red suite is something a reviewer finds, not
+something the badge finds. Run it.
 
 The record check needs a UniXNU checkout (set `UNIXNU_HOME`). Running it with
 `--base origin/main` is not optional: without a base it only checks structure and
@@ -141,6 +147,14 @@ If you are an agent working in a fork, [AGENTS.md](AGENTS.md) ("Working in a
 fork") states the same rules as a protocol - rebase first, one idea per commit,
 append-only patch series, findings in the same commit, hash-bound records, and no
 platform seed in the commits.
+
+## Licensing of what you send
+
+This repository is BSD-2-Clause-Patent (`LICENSE`), and a contribution is offered
+under the same terms: by opening a pull request you agree that the work you send
+may be distributed under that license. Do not paste code whose license forbids it,
+and do not add files carrying somebody else's copyright header — `NOTICE` says
+which parts of this port are not covered by the repository license at all.
 
 ## Commits
 
