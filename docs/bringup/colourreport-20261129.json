@@ -16,18 +16,31 @@
     "light blue, unchanged": "the pre-boot module never ran, so nothing was painted"
   },
   "artefacts": {
-    "fd": {"sha256": "b99ea42f34090906c9d432395b436cd4fd61c9ceb2e9c7d41ab0e6fb477758b6", "bytes": 3145728},
-    "image": {"sha256": "1270a1e5f8303c3b903b9f1652a10c1957336e847e45b03d4f4401671e6228b3", "bytes": 20779008, "path": "out/onyx-diag-colourreport.img", "text_offset": "0x0"}
+    "fd": {
+      "sha256": "b99ea42f34090906c9d432395b436cd4fd61c9ceb2e9c7d41ab0e6fb477758b6",
+      "bytes": 3145728
+    },
+    "image": {
+      "sha256": "1270a1e5f8303c3b903b9f1652a10c1957336e847e45b03d4f4401671e6228b3",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-colourreport.img",
+      "text_offset": "0x0"
+    }
   },
-  "series": {"patches": 16, "added_by": "0021-onyx-preboot-report-colour.patch"},
+  "series": {
+    "patches": 16,
+    "added_by": "0021-onyx-preboot-report-colour.patch"
+  },
   "readings": [
     "green: the hand-off works end to end and the application exits by itself - the next question is inside UniXNU, not in the hand-off",
     "magenta: the application loads but fails once started, which is the first reading this port has ever had of the application itself",
     "yellow: the PE32 buffer is readable but the loader refuses it - a policy or relocation question, not a payload question",
     "red: the firmware volume scan or the section read is what fails, and the payload volume is the place to look",
+    "light blue, and the USB timeline is about 53 s away from fastboot (the preboot pack measured 59.3 s against a 35.1 s control): the module ran, StartImage was entered and never returned, so nothing was painted - the same colour as 'never reached', which only the timing separates",
     "light blue: the dispatch never reaches module 67 and the whole pre-boot approach is still untested"
   ],
   "does_not_prove": [
+    "which of two things an unchanged light blue means: the pre-boot module never ran, or it ran and the application never returned from StartImage. A hang inside StartImage paints nothing, so the colour alone cannot tell those apart; pair it with the away-from-fastboot time against the three control runs, because the pre-boot module's own ~24 s is only present when it ran",
     "why a colour appeared: the report names the step, never the reason",
     "that the menu or the payload volume works: nothing here draws a menu",
     "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
