@@ -1,9 +1,12 @@
 Scope of the license in this repository
 =======================================
 
-`LICENSE` (BSD-2-Clause-Patent) covers the files this repository authors: the
-porting record, the scripts, the tests, the documentation and the UEFI patches
-under `patches/uefi/`.
+`LICENSE` covers the files this repository authors: the porting record, the
+scripts, the tests, the documentation and the UEFI patches under `patches/uefi/`.
+It is the BSD 2-Clause Plus Patent license (`BSD-2-Clause-Patent` in SPDX terms),
+the same terms the EDK II and UniXNU trees use, and the copyright holder named
+there is the repository owner. Files vendored from elsewhere keep their own
+headers and their own copyright lines.
 
 It does not, and cannot, relicense anything the port consumes or refers to:
 

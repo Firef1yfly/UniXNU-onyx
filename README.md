@@ -178,8 +178,8 @@ Common references: [porting](https://unixnu.com/porting/), [UEFI firmware](https
 `porting-record / Porting record` check green. Read [CONTRIBUTING.md](CONTRIBUTING.md)
 first — the owned-path rule in `porting.toml` is the part that fails a push.
 
-This repository is BSD-2-Clause-Patent, matching the UniXNU and Mu-Silicium trees it
-works with ([LICENSE](LICENSE)). [NOTICE](NOTICE) states what that does *not* cover:
+This repository is BSD-2-Clause-Patent (`SPDX-License-Identifier: BSD-2-Clause-Patent`),
+matching the UniXNU and Mu-Silicium trees it works with ([LICENSE](LICENSE)). [NOTICE](NOTICE) states what that does *not* cover:
 the device's vendor firmware, Apple's sources and the per-device platform seed are
 not relicensed by it, and a packed boot image carries every obligation of what it
 contains.
