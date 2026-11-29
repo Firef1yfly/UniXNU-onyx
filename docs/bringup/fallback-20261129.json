@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "kind": "bds-fallback-driver",
+  "recorded": "2026-11-29T02:05:00Z",
+  "why": "BdsDxe's binary depex is gEfiPcdProtocolGuid AND the three HII protocols AND gEdkiiVariablePolicyProtocolGuid. Dispatch defers a module whose dependency is unmet, so on this board 'BDS never dispatched' and 'BDS dispatched and hung' are indistinguishable from the panel and from the host, and the payload has never been handed off by a boot manager this firmware actually ran. This driver removes the first case instead of measuring it: it is dispatched early with a PCD-only depex, returns immediately, and takes the boot itself if BdsArch never appears. It stands down without touching anything when BdsDxe does start.",
+  "manifest": {
+    "module": "Platforms/Xiaomi/onyxPkg/Drivers/OnyxBdsFallbackDxe",
+    "patch": "patches/uefi/0015-onyx-bds-fallback-dxe.patch",
+    "ffs_guid": "8E31C6D5-4F27-4C58-9B2E-6A1D3C0E5B47",
+    "log_prefix": "ONYX-FALLBACK: ",
+    "expected_binary_depex": "PUSH(gEfiPcdProtocolGuid) END",
+    "depex_note": "The driver links no library with a depex of its own. UefiBootManagerLib is deliberately absent: EDK II merges every linked library's [Depex] into the module's, and that library pulls in the three HII protocols, which would gate this driver on the exact chain it exists to survive. The console input is connected by hand instead.",
+    "entry_paths": [
+      {
+        "trigger": "gEfiBdsArchProtocolGuid installed",
+        "action": "cancel the timer and return",
+        "log": "BdsArch is installed, BDS owns the boot"
+      },
+      {
+        "trigger": "gEfiTimerArchProtocolGuid installed, then 15 ticks of 2 s",
+        "action": "connect block devices, connect console input, find the volume carrying PcdUniXNUApplicationFile, LoadImage+StartImage it",
+        "log": "tick <n>/15, no BdsArch yet ... BDS never dispatched, taking the boot"
+      }
+    ],
+    "timeout_seconds": 30,
+    "why_30_s": "The unfixed image returns to Android 44 s after the fastboot command and DXE dispatch finishes well before that, so the timeout has to be short enough to act before the board gives up and long enough not to race a slow dispatch."
+  },
+  "artefacts": {
+    "fd": {
+      "sha256": "91dc384975d56fe309e5021173007a852210c39a4d712fa57ce6f05016b66cc4",
+      "bytes": 3145728,
+      "shelved_as": "out/onyx-diag-fallback.fd",
+      "inner_ffs": 111,
+      "fallback_ffs": {
+        "bytes": 32862,
+        "sha256": "ba6ab5cbf497d8eb61e7896a9c60b2a5d4499fe2614a8cad63b3e1aef22109d6",
+        "dxe_depex_bytes": "02f6f0a3134a26f03ef2e0dec512342f3408",
+        "dxe_depex_decoded": "PUSH(gEfiPcdProtocolGuid) END"
+      },
+      "log_markers_in_decompressed_inner_fv": 19,
+      "log_markers_in_fd_bytes": 0,
+      "why_markers_are_zero_in_fd_bytes": "The inner FV is LZMA-compressed inside the compact outer FV, so the marker strings only exist after decompression. Counting them in the raw FD and calling the result zero would be a false negative.",
+      "reproducibility": "The FD is not bit-reproducible: two builds of the same tree differ in 8 bytes of PcdDxe CodeView. The fallback driver itself is: its FFS is byte-identical across both builds (same 32862-byte section, same DXE_DEPEX), so the hash here binds the packed artefact while the module contents are reproducible."
+    },
+    "image": {
+      "path": "out/onyx-diag-fallback.img",
+      "bytes": 20779008,
+      "sha256": "32124b1c16f968fe0904b5634d1cbb264f7a3ae9831920b41ca1d366f5c2f2d3",
+      "text_offset": 0,
+      "text_offset_zeroed_from": 2802843648,
+      "kernel_field": {
+        "bytes": 3993161,
+        "shim_bytes": 256,
+        "fd_offset": 256,
+        "dtb_bytes": 847177,
+        "fd_sha256_at_offset_256": "91dc384975d56fe309e5021173007a852210c39a4d712fa57ce6f05016b66cc4",
+        "dtb_sha256": "42dc9ca6223c3b0ba61d6960c611bca08ddeb2283d41657cbf2d0fe7f88d013f"
+      },
+      "kernel_field_fd_sha256": "91dc384975d56fe309e5021173007a852210c39a4d712fa57ce6f05016b66cc4"
+    }
+  },
+  "predictions": [
+    {
+      "observation": "the panel log shows 'watching for BDS, 15 ticks of 2 s' but no tick line, and the device returns to fastboot at about the 44 s baseline",
+      "interpretation": "the driver dispatched and stood down: BdsDxe installed BdsArch, so the boot is BDS's and its own hang is the remaining fault. The fallback is not the answer to this image."
+    },
+    {
+      "observation": "tick lines appear and the device does not return to fastboot at all within 180 s",
+      "interpretation": "the fallback took the boot. Whether the menu is interactive is a separate reading; the hand-off ran."
+    },
+    {
+      "observation": "no ONYX-FALLBACK line appears at all",
+      "interpretation": "the driver never ran, or the panel was already grey before its entry logged. The USB timeline decides between 'no BdsArch and no fallback' and 'fallback fired off-screen'; the two are not distinguishable from the log alone."
+    },
+    {
+      "observation": "tick 15/15 then 'no volume carries' or 'LoadImage failed'",
+      "interpretation": "the timeout fired and the hand-off failed for a named reason. That is a strictly better failure than a grey panel: it names the missing piece."
+    }
+  ],
+  "does_not_prove": [
+    "that the fallback's hand-off produces an interactive menu",
+    "that any device boot occurred at all: the predictions above are a pre-registration, not a reading",
+    "that the timeout is reachable on a board where the panel goes featureless grey before it expires; the USB timeline is the deciding observation there, not the log"
+  ]
+}

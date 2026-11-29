@@ -49,6 +49,7 @@ SERIES = [
     '0012-onyx-unixnudxe-direct-start-fallback.patch',
     '0013-onyx-boot-path-host-tests.patch',
     '0014-onyx-device-boot-manager-handoff.patch',
+    '0015-onyx-bds-fallback-dxe.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -64,6 +65,7 @@ TARGETS = {
     '0012-onyx-unixnudxe-direct-start-fallback.patch': 'U',
     '0013-onyx-boot-path-host-tests.patch': 'M',
     '0014-onyx-device-boot-manager-handoff.patch': 'M',
+    '0015-onyx-bds-fallback-dxe.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -209,6 +211,101 @@ class DeviceBootManagerTests(unittest.TestCase):
         body = '\n'.join(added_source(self.PATCH, self.SOURCE))
         self.assertIn('filesystems after connect: %u', body)
         self.assertIn('input devices after connect: %u', body)
+
+
+class BdsFallbackTests(unittest.TestCase):
+    """0015 exists because a deferred module cannot be measured from the panel.
+
+    BdsDxe's binary depex is five protocols, so dispatch either runs it late or
+    never, and both look identical: a grey frame and a board that returns to
+    Android. The fallback driver is only useful if it is (a) dispatched early
+    enough to have run at all, (b) not gated on the same chain it exists to
+    survive, and (c) invisible when BDS does work. Each of those is a property of
+    the patch text, so each is pinned here.
+    """
+
+    PATCH = '0015-onyx-bds-fallback-dxe.patch'
+    DRIVER = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.c'
+    INF = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.inf'
+    FDF = 'Platforms/Xiaomi/onyxPkg/onyx.fdf'
+    DSC = 'Platforms/Xiaomi/onyxPkg/onyx.dsc'
+
+    def body(self, path):
+        return '\n'.join(added_source(self.PATCH, path))
+
+    def test_the_module_is_in_the_volume_before_the_generic_dispatch_list(self):
+        """FDF order is dispatch order; `!include Include/DXE.inc` is added by 0009.
+
+        The INF arrives as an added line between two context lines of the hunk,
+        so its position is read from the hunk itself rather than from the added
+        lines alone.
+        """
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.FDF}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch {self.FDF}')
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        inf = next(index for index, line in enumerate(lines)
+                   if line.startswith('+') and 'OnyxBdsFallbackDxe.inf' in line)
+        self.assertEqual(lines[inf + 1].strip(), '!include Include/DXE.inc',
+                         'the INF has to be added directly before !include Include/DXE.inc: '
+                         'a module placed after it is dispatched after the drivers that can '
+                         'hang, which is the case this driver exists to cover')
+        self.assertTrue(any('Include/APRIORI.inc' in line for line in lines[:inf]),
+                        'the INF belongs in the volume that starts with the APRIORI list')
+
+    def test_the_entry_point_returns_instead_of_waiting(self):
+        body = self.body(self.DRIVER)
+        self.assertIn('CreateEventEx', body)
+        self.assertIn('&gEfiBdsArchProtocolGuid', body)
+        self.assertIn('&gEfiTimerArchProtocolGuid', body)
+        for forbidden in ('CpuDeadLoop', 'gBS->Stall', 'MicroSecondDelay'):
+            self.assertNotIn(forbidden, body,
+                             f'{forbidden} would make the fallback a stall in the dispatch '
+                             'list, which is the failure it exists to avoid')
+        entry = body.split('OnyxBdsFallbackEntry (', 1)[-1]
+        self.assertIn('return EFI_SUCCESS;', entry)
+
+    def test_it_stands_down_when_the_boot_manager_arrives(self):
+        body = self.body(self.DRIVER)
+        stand_down = body.split('OnyxFallbackStandDown (', 1)[-1].split('STATIC', 1)[0]
+        self.assertIn('CancelTimer ()', stand_down,
+                      'standing down must cancel the timer, or the fallback fires behind a '
+                      'boot manager that is already running')
+        self.assertIn('mSettled', body,
+                      'both paths must be guarded by one flag: a tick that fires while '
+                      'BDS is starting must not hand off underneath it')
+
+    def test_the_console_input_is_not_borrowed_from_the_boot_manager_library(self):
+        inf = self.body(self.INF)
+        self.assertNotIn('UefiBootManagerLib', inf,
+                         'EDK II merges a linked library\'s [Depex] into the module\'s own; '
+                         'UefiBootManagerLib carries the three HII protocols, so linking it '
+                         're-creates the dependency the fallback exists to survive')
+        body = self.body(self.DRIVER)
+        self.assertIn('gST->ConsoleInHandle', body)
+        self.assertIn('&gEfiSimpleTextInProtocolGuid', body)
+
+    def test_the_timeout_is_bounded_and_reported(self):
+        body = self.body(self.DRIVER)
+        self.assertRegex(body, r'#define ONYX_FALLBACK_TICKS\s+\d+u')
+        self.assertIn('tick %u/%u', body,
+                      'the tick count is how a device attempt says how much patience the '
+                      'fallback actually had before the board reset')
+        self.assertIn('ONYX-FALLBACK: ', body,
+                      'every line the driver prints has to be greppable in the panel log')
+
+    def test_the_component_is_listed_once_without_duplicating_the_series(self):
+        added = added_source(self.PATCH, self.DSC)
+        for line in added:
+            stripped = line.strip()
+            if stripped.startswith(('gEfiMdePkgTokenSpaceGuid', 'DeviceBootManagerLib|',
+                                    'FdtLib|', 'gUniXNUPkgTokenSpaceGuid.PcdUniXNUDeviceModel')):
+                self.fail(f'0015 re-adds {stripped}, which an earlier patch in the series '
+                          'already provides: the hunk was generated against a stale '
+                          'pre-image and applying it after them duplicates the wiring')
+        self.assertEqual(
+            [line for line in added if 'OnyxBdsFallbackDxe.inf' in line],
+            ['  onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.inf'])
 
 
 class UefiSeriesTests(unittest.TestCase):

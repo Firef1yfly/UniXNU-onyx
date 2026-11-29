@@ -982,3 +982,89 @@ distinguishable from the reviewed one by that command alone.
 deadline from a self-inflicted stop without a serial port, an exported log or a
 photo. Combined with a marker driver that is moved through the dispatch list, it
 locates a stop point module by module. Both were learned the hard way here.
+
+## Round recorded 2026-11-29: the fallback that does not wait for BDS
+
+The gate probe measures whether `BdsDxe` dispatched. Patch 0015 removes the first
+of the two answers instead of measuring it: if the boot manager was never
+dispatched, something has to take the boot, and the module that does so has to be
+one that dispatch cannot walk past.
+
+### Why the driver's own dependency list is the whole design
+
+`OnyxBdsFallbackDxe` declares `[Depex] TRUE`, and the section that ends up in the
+volume decodes to `PUSH(gEfiPcdProtocolGuid) END` - the implicit dependency that
+`PcdLib` adds to any module using dynamic PCDs, and nothing else. That is the
+point: `BdsDxe` waits on five protocols, so dispatch defers it, and a fallback
+that waited on any of them would be deferred for the same reason.
+
+That constraint had already been violated once and caught in the artefact rather
+than in the source. The first build linked `UefiBootManagerLib` for
+`EfiBootManagerConnectConsoleVariable()`, and the `DXE_DEPEX` section of the
+driver's FFS came out carrying the three HII protocols: EDK II merges every
+linked library's `[Depex]` into the module's own
+(`Mu_Basecore/BaseTools/Source/Python/AutoGen/ModuleAutoGen.py`,
+`_GetDepexExpresionString`, iterates `[self.Module] + self.DependentLibraryList`).
+A fallback gated on `HiiDatabaseDxe` is not a fallback. The driver now connects
+`gST->ConsoleInHandle` and every `SimpleTextIn` handle by hand instead, and the
+depex is PCD-only.
+
+### What it does, and what it deliberately does not
+
+Entry registers two notifications and returns; it never stalls, so it cannot
+become the hang it exists to survive.
+
+- `gEfiBdsArchProtocolGuid`, installed by `BdsDxe` as it starts. If it appears,
+  the timer is cancelled and the driver touches nothing: a boot in which BDS
+  works is unchanged by this patch.
+- `gEfiTimerArchProtocolGuid`, which arms a 2 s periodic timer. Fifteen ticks
+  (30 s) without `BdsArch` means BDS is not coming, and the fallback connects the
+  block devices the payload volume needs, connects the console input, finds the
+  volume carrying `PcdUniXNUApplicationFile`, reads its `PE32` section and
+  `LoadImage`/`StartImage` it. Every step logs under `ONYX-FALLBACK: `, so the
+  panel says which path ran and how many ticks the fallback had.
+
+The timer cannot be created at entry, because `TimerDxe` publishes the arch
+protocol late in the list; arming it from a notification is what lets the driver
+itself stay early.
+
+### The first cut of the patch was generated against a stale pre-image
+
+0015's `onyx.dsc` and `onyx.fdf` hunks were diffed against a tree that did not
+carry 0009, 0011 and 0014, so the patch re-added their wiring - the debug level
+PCD, `PcdUniXNUDeviceModel`, the framebuffer comment, `FdtLib`,
+`AdvancedLoggerAccessLib`, `DeviceBootManagerLib`, `OnyxBringupReportDxe` and the
+`/Brepro` build options. It applied to the live tree, which is why nothing
+noticed, and it would have duplicated that wiring on a clean replay.
+
+It was regenerated against the true series endpoint, reconstructed by applying
+the series to the pinned tree rather than by trusting any working copy:
+`onyx.dsc` `e9572e1`, `onyx.fdf` `622cbb9`. The corrected patch adds one
+component line, one `INF` line and the driver itself.
+`tests/test_uefi_patch_series.py` now fails if 0015 re-adds any of those
+earlier-owned lines, and `test_patches_chain_through_blob_hashes` - which had
+been red since the first cut - passes again.
+
+### Bound artefacts
+
+- FD `91dc384975d56fe309e5021173007a852210c39a4d712fa57ce6f05016b66cc4`,
+  3,145,728 bytes, shelved as `out/onyx-diag-fallback.fd`; it passes
+  `scripts/accept-firmware.py` with the nine required modules, carries 111 inner
+  FFS files and 19 `ONYX-FALLBACK` markers in the decompressed inner volume, and
+  the driver's FFS is byte-identical across two builds (32,862 bytes, SHA-256
+  `ba6ab5cbf497d8eb61e7896a9c60b2a5d4499fe2614a8cad63b3e1aef22109d6`) while the
+  FD as a whole still differs in the eight `PcdDxe` CodeView bytes.
+- Image `out/onyx-diag-fallback.img`, 20,779,008 bytes, SHA-256
+  `32124b1c16f968fe0904b5634d1cbb264f7a3ae9831920b41ca1d366f5c2f2d3`,
+  `text_offset` zeroed from `0xa7100000`, and its 3,993,161-byte kernel field
+  re-hashes to that FD at shim offset 256 with the 847,177-byte device tree
+  behind it.
+- `docs/bringup/fallback-20261129.json` pre-registers four observations with the
+  reading each implies.
+
+### What this round does not claim
+
+No boot. The grey frame may still arrive before the 30 s timeout, in which case
+the deciding observation is the USB timeline and not the log - a device that never
+returns to fastboot is a different fact from a device that returns at 44 s, and
+neither of them is the menu.

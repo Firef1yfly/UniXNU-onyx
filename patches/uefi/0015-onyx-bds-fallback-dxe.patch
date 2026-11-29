@@ -1,0 +1,547 @@
+# onyx port 0015: a fallback that does not wait for BDS to be dispatched
+#
+# Scope: Platforms/Xiaomi/onyxPkg gains Drivers/OnyxBdsFallbackDxe, onyx.dsc
+#   lists it as a component, and onyx.fdf puts its INF before
+#   `!include Include/DXE.inc` so it is dispatched as early as the volume allows.
+# Why 0014 is not enough: DeviceBootManagerAfterConsole() runs inside BdsEntry,
+#   and BdsEntry only runs if BdsDxe is dispatched. BdsDxe is not a
+#   TRUE-dependency module - the DXE_DEPEX section of its FFS in the accepted
+#   volume decodes to
+#     gEfiPcdProtocolGuid AND gEfiHiiStringProtocolGuid AND
+#     gEfiHiiDatabaseProtocolGuid AND gEfiHiiConfigRoutingProtocolGuid AND
+#     gEdkiiVariablePolicyProtocolGuid
+#   - so dispatch walks past it when one of those is missing and runs it later,
+#   or never. On this board "BDS never dispatched" and "BDS dispatched and hung"
+#   are indistinguishable from the panel and from the host: both end in a grey
+#   frame and a reset, and no ONYX-BOOT marker appears in either.
+# What this patch does: the driver is dispatched early with a dependency on
+#   gEfiPcdProtocolGuid alone (the implicit one that PcdLib adds; the module's
+#   own [Depex] is TRUE). Its entry point only registers two notifications and
+#   returns, so it never holds up the dispatch:
+#     - gEfiBdsArchProtocolGuid, installed by BdsDxe as it starts. If it appears
+#       the driver stands down and touches nothing, so a boot in which BDS does
+#       work is unchanged by this patch.
+#     - gEfiTimerArchProtocolGuid, which arms a 2 s periodic timer. Fifteen ticks
+#       (30 s) without BdsArch means BDS is not coming, and the fallback does the
+#       hand-off itself: connect the block devices the payload volume needs,
+#       connect the console input, find the volume carrying
+#       PcdUniXNUApplicationFile, read its PE32 section and LoadImage/StartImage
+#       it. Every step is logged under ONYX-FALLBACK: so the panel says which of
+#       the two paths ran, and how many ticks the fallback had.
+# Why the console input is connected by hand: EDK II merges the [Depex] of every
+#   linked library into the module's own (Mu_Basecore BaseTools
+#   AutoGen/ModuleAutoGen.py, _GetDepexExpresionString, iterates the module plus
+#   DependentLibraryList). UefiBootManagerLib carries the three HII protocols, so
+#   linking it for EfiBootManagerConnectConsoleVariable() turned this driver's
+#   binary depex into Pcd AND the HII trio - exactly the chain it exists to
+#   survive. The first build of this patch proved that: the generated volume
+#   carried the HII trio in the driver's DXE_DEPEX section. Connecting
+#   gST->ConsoleInHandle and the SimpleTextIn handles directly keeps the depex at
+#   gEfiPcdProtocolGuid, which PcdDxe publishes long before anything BDS waits on.
+# Limits: it starts the application at most once; if the application returns, the
+#   status is printed and nothing else is tried. LoadImage(TRUE, ...) needs the
+#   application and this driver in the same firmware volume, as 0012 and 0014 do.
+#   Image authentication is unchanged. It has never run on hardware: the volume it
+#   builds was accepted by scripts/accept-firmware.py and its depex was read back
+#   out of the volume, which is all a host can do.
+
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.c
+new file mode 100644
+index 0000000..3b87d24
+--- /dev/null
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.c
+@@ -0,0 +1,413 @@
++/** @file
++  onyx boot fallback: start the boot manager even if BDS never dispatches.
++
++  Copyright (c) 2026, UniXNU contributors. All rights reserved.
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++
++  BdsDxe is not a TRUE-dependency module: its binary depex is
++  gEfiPcdProtocolGuid AND the three HII protocols AND
++  gEdkiiVariablePolicyProtocolGuid. Dispatch walks past a module whose
++  dependency is unmet and runs it later, or never, so on this board "BDS did not
++  run" and "BDS ran and hung" look identical from the panel and from the host.
++
++  This driver is the answer to the first case. It is dispatched early with a TRUE
++  dependency and returns immediately, having armed two notifications:
++
++  - gEfiBdsArchProtocolGuid, which BdsDxe installs as it starts. If it appears,
++    BDS owns the boot and this driver stands down without touching anything.
++  - gEfiTimerArchProtocolGuid, which lets it start a periodic timer. The timer is
++    the timeout: after ONYX_FALLBACK_TICKS ticks with no BdsArch, the fallback
++    does the hand-off itself - connect the block devices the payload volume needs,
++    connect the console input, find the firmware volume carrying the boot manager,
++    and LoadImage/StartImage it.
++
++  Both paths log under ONYX-FALLBACK: so the panel says which one happened.
++**/
++
++#include <Uefi.h>
++
++#include <Guid/EventGroup.h>
++#include <Library/DebugLib.h>
++#include <Library/MemoryAllocationLib.h>
++#include <Library/PcdLib.h>
++#include <Library/UefiBootServicesTableLib.h>
++#include <Protocol/Bds.h>
++#include <Protocol/BlockIo.h>
++#include <Protocol/FirmwareVolume2.h>
++#include <Protocol/SimpleFileSystem.h>
++#include <Protocol/SimpleTextIn.h>
++#include <Protocol/Timer.h>
++
++#define ONYX_FALLBACK_PREFIX  "ONYX-FALLBACK: "
++
++//
++// 2 s per tick, 30 s of patience. The measured boot returns to Android 44 s
++// after the command and the dispatch itself is over well before that, so the
++// timeout has to be short enough to act before the board gives up and long
++// enough not to race a slow dispatch. The tick count is logged, so a device
++// attempt says how much time the fallback actually had.
++//
++#define ONYX_FALLBACK_PERIOD_100NS  (2u * 1000u * 1000u * 10u)
++#define ONYX_FALLBACK_TICKS         15u
++
++STATIC EFI_EVENT  mTimerEvent;
++STATIC EFI_EVENT  mTimerArchEvent;
++STATIC EFI_EVENT  mBdsArchEvent;
++STATIC UINTN      mTicks;
++STATIC BOOLEAN    mSettled;
++
++STATIC
++VOID
++CancelTimer (
++  VOID
++  )
++{
++  if (mTimerEvent != NULL) {
++    gBS->SetTimer (mTimerEvent, TimerCancel, 0);
++    gBS->CloseEvent (mTimerEvent);
++    mTimerEvent = NULL;
++  }
++}
++
++STATIC
++BOOLEAN
++BdsIsDispatching (
++  VOID
++  )
++{
++  VOID  *Interface;
++
++  Interface = NULL;
++  return !EFI_ERROR (gBS->LocateProtocol (&gEfiBdsArchProtocolGuid, NULL, &Interface));
++}
++
++//
++// The volume that carries the boot manager, found the same way the platform's
++// DeviceBootManagerLib finds it: any firmware volume that answers ReadFile() for
++// the file, so a nested volume works as well as the one next to this driver.
++//
++STATIC
++EFI_HANDLE
++FindApplicationVolume (
++  IN CONST EFI_GUID  *File
++  )
++{
++  EFI_FIRMWARE_VOLUME2_PROTOCOL  *Fv;
++  EFI_HANDLE                     *Handles;
++  EFI_HANDLE                     Volume;
++  EFI_FV_FILETYPE                Type;
++  EFI_FV_FILE_ATTRIBUTES         Attributes;
++  UINT32                         AuthStatus;
++  UINTN                          Count;
++  UINTN                          Index;
++  UINTN                          Size;
++
++  Volume  = NULL;
++  Handles = NULL;
++  Count   = 0;
++  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiFirmwareVolume2ProtocolGuid, NULL, &Count, &Handles))) {
++    return NULL;
++  }
++
++  for (Index = 0; (Index < Count) && (Volume == NULL); Index++) {
++    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiFirmwareVolume2ProtocolGuid, (VOID **)&Fv))) {
++      continue;
++    }
++
++    if (!EFI_ERROR (Fv->ReadFile (Fv, File, NULL, &Size, &Type, &Attributes, &AuthStatus))) {
++      Volume = Handles[Index];
++    }
++  }
++
++  FreePool (Handles);
++  return Volume;
++}
++
++//
++// BDS connects devices only inside EfiBootManagerBoot(), which never runs if BDS
++// itself never runs. UniXNU finds its configuration by enumerating
++// SimpleFileSystem handles, and the payload is a FAT volume on the ramdisk the
++// bootloader handed over, so the disk stack has to be connected before the
++// application can see it.
++//
++STATIC
++VOID
++ConnectBlockDevices (
++  VOID
++  )
++{
++  EFI_HANDLE  *Handles;
++  UINTN       Count;
++  UINTN       Filesystems;
++  UINTN       Index;
++  EFI_STATUS  Status;
++
++  Handles = NULL;
++  Count   = 0;
++  Status  = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles);
++  if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "no block devices to connect: %r\n", Status));
++  } else {
++    for (Index = 0; Index < Count; Index++) {
++      Status = gBS->ConnectController (Handles[Index], NULL, NULL, TRUE);
++      DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "block device %u connect: %r\n", Index, Status));
++    }
++
++    FreePool (Handles);
++  }
++
++  Handles     = NULL;
++  Count       = 0;
++  Filesystems = 0;
++  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles))) {
++    Filesystems = Count;
++    FreePool (Handles);
++  }
++
++  DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "filesystems after connect: %u\n", Filesystems));
++}
++
++//
++// The console input is connected by hand rather than through
++// EfiBootManagerConnectConsoleVariable(): that lives in UefiBootManagerLib, and
++// EDK II merges the depex of every linked library into the module's own. That
++// library pulls in the three HII protocols, which would leave this driver waiting
++// for exactly the dependency chain it exists to survive - a fallback that is
++// gated on HiiDatabaseDxe is not a fallback.
++//
++STATIC
++VOID
++ConnectConsoleInput (
++  VOID
++  )
++{
++  EFI_HANDLE  *Handles;
++  UINTN       Count;
++  UINTN       Inputs;
++  UINTN       Index;
++  EFI_STATUS  Status;
++
++  if (gST->ConsoleInHandle != NULL) {
++    Status = gBS->ConnectController (gST->ConsoleInHandle, NULL, NULL, TRUE);
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "console input connect: %r\n", Status));
++  }
++
++  Handles = NULL;
++  Count   = 0;
++  if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleTextInProtocolGuid, NULL, &Count, &Handles))) {
++    for (Index = 0; Index < Count; Index++) {
++      gBS->ConnectController (Handles[Index], NULL, NULL, TRUE);
++    }
++
++    FreePool (Handles);
++  }
++
++  Handles = NULL;
++  Count   = 0;
++  Inputs  = 0;
++  Status  = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleTextInProtocolGuid, NULL, &Count, &Handles);
++  if (!EFI_ERROR (Status)) {
++    Inputs = Count;
++    FreePool (Handles);
++  }
++
++  DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "input devices after connect: %u\n", Inputs));
++}
++
++STATIC
++EFI_STATUS
++StartApplication (
++  IN CONST EFI_GUID  *File
++  )
++{
++  EFI_FIRMWARE_VOLUME2_PROTOCOL  *Fv;
++  EFI_HANDLE                     Volume;
++  VOID                           *Image;
++  UINTN                          ImageSize;
++  UINT32                         AuthStatus;
++  EFI_HANDLE                     Application;
++  EFI_STATUS                     Status;
++
++  Volume      = NULL;
++  Image       = NULL;
++  ImageSize   = 0;
++  AuthStatus  = 0;
++  Application = NULL;
++
++  Volume = FindApplicationVolume (File);
++  if (Volume == NULL) {
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "no volume carries %g: %r\n", File, EFI_NOT_FOUND));
++    return EFI_NOT_FOUND;
++  }
++
++  Status = gBS->HandleProtocol (Volume, &gEfiFirmwareVolume2ProtocolGuid, (VOID **)&Fv);
++  if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "the volume with %g has no FirmwareVolume2: %r\n", File, Status));
++    return Status;
++  }
++
++  Status = Fv->ReadSection (Fv, File, EFI_SECTION_PE32, 0, &Image, &ImageSize, &AuthStatus);
++  if (EFI_ERROR (Status) || (Image == NULL) || (ImageSize == 0)) {
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "cannot read the %g PE32 section: %r\n", File, Status));
++    return EFI_ERROR (Status) ? Status : EFI_NOT_FOUND;
++  }
++
++  Status = gBS->LoadImage (TRUE, gImageHandle, NULL, Image, ImageSize, &Application);
++  FreePool (Image);
++  if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "LoadImage of %g failed: %r\n", File, Status));
++    return Status;
++  }
++
++  DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "starting %g, BDS never dispatched: %r\n", File, EFI_SUCCESS));
++  Status = gBS->StartImage (Application, NULL, NULL);
++  DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "the boot manager returned: %r\n", Status));
++  return Status;
++}
++
++STATIC
++VOID
++HandOff (
++  VOID
++  )
++{
++  ConnectBlockDevices ();
++  ConnectConsoleInput ();
++  StartApplication ((CONST EFI_GUID *)PcdGetPtr (PcdUniXNUApplicationFile));
++}
++
++STATIC
++VOID
++EFIAPI
++OnyxFallbackStandDown (
++  IN EFI_EVENT  Event,
++  IN VOID       *Context
++  )
++{
++  if (mSettled) {
++    return;
++  }
++
++  mSettled = TRUE;
++  CancelTimer ();
++  DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "BdsArch is installed, BDS owns the boot: %r\n", EFI_SUCCESS));
++}
++
++STATIC
++VOID
++EFIAPI
++OnyxFallbackTick (
++  IN EFI_EVENT  Event,
++  IN VOID       *Context
++  )
++{
++  if (mSettled) {
++    return;
++  }
++
++  if (BdsIsDispatching ()) {
++    OnyxFallbackStandDown (NULL, NULL);
++    return;
++  }
++
++  mTicks++;
++  DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "tick %u/%u, no BdsArch yet\n", mTicks, ONYX_FALLBACK_TICKS));
++  if (mTicks >= ONYX_FALLBACK_TICKS) {
++    mSettled = TRUE;
++    CancelTimer ();
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "BDS never dispatched, taking the boot: %r\n", EFI_SUCCESS));
++    HandOff ();
++  }
++}
++
++//
++// The timer arch protocol is published by TimerDxe, which sits late in the
++// dispatch list, so the timer cannot be created at driver entry on this board.
++// Arming it from a notification keeps the driver itself early, which is the only
++// way it is guaranteed to have run at all.
++//
++STATIC
++VOID
++ArmTimer (
++  VOID
++  )
++{
++  EFI_STATUS  Status;
++
++  if ((mTimerEvent != NULL) || mSettled) {
++    return;
++  }
++
++  Status = gBS->CreateEvent (EVT_TIMER | EVT_NOTIFY_SIGNAL, TPL_CALLBACK, OnyxFallbackTick, NULL, &mTimerEvent);
++  if (EFI_ERROR (Status)) {
++    mTimerEvent = NULL;
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "cannot create the timer event: %r\n", Status));
++    return;
++  }
++
++  Status = gBS->SetTimer (mTimerEvent, TimerPeriodic, ONYX_FALLBACK_PERIOD_100NS);
++  if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "cannot arm the timer: %r\n", Status));
++    CancelTimer ();
++    return;
++  }
++
++  DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "watching for BDS, %u ticks of 2 s\n", ONYX_FALLBACK_TICKS));
++}
++
++STATIC
++VOID
++EFIAPI
++OnyxFallbackTimerArch (
++  IN EFI_EVENT  Event,
++  IN VOID       *Context
++  )
++{
++  ArmTimer ();
++}
++
++EFI_STATUS
++EFIAPI
++OnyxBdsFallbackEntry (
++  IN EFI_HANDLE        ImageHandle,
++  IN EFI_SYSTEM_TABLE  *SystemTable
++  )
++{
++  EFI_STATUS  Status;
++
++  mTimerEvent  = NULL;
++  mTicks       = 0;
++  mSettled     = FALSE;
++
++  Status = gBS->CreateEventEx (
++                  EVT_NOTIFY_SIGNAL,
++                  TPL_CALLBACK,
++                  OnyxFallbackStandDown,
++                  NULL,
++                  &gEfiBdsArchProtocolGuid,
++                  &mBdsArchEvent
++                  );
++  if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "cannot watch BdsArch: %r\n", Status));
++  }
++
++  Status = gBS->CreateEventEx (
++                  EVT_NOTIFY_SIGNAL,
++                  TPL_CALLBACK,
++                  OnyxFallbackTimerArch,
++                  NULL,
++                  &gEfiTimerArchProtocolGuid,
++                  &mTimerArchEvent
++                  );
++  if (EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, ONYX_FALLBACK_PREFIX "cannot watch the timer arch protocol: %r\n", Status));
++  }
++
++  //
++  // A notification for a protocol that is already installed fires immediately, so
++  // the explicit call only matters on a dispatch order where it is not. Two arms
++  // is harmless: ArmTimer() returns early when a timer exists.
++  //
++  ArmTimer ();
++  return EFI_SUCCESS;
++}
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.inf b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.inf
+new file mode 100644
+index 0000000..85b09ab
+--- /dev/null
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.inf
+@@ -0,0 +1,50 @@
++## @file
++#  onyx boot fallback: start the boot manager even if BDS never dispatches.
++#
++#  Copyright (c) 2026, UniXNU contributors. All rights reserved.
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++##
++
++[Defines]
++  INF_VERSION    = 0x00010019
++  BASE_NAME      = OnyxBdsFallbackDxe
++  FILE_GUID      = 8E31C6D5-4F27-4C58-9B2E-6A1D3C0E5B47
++  MODULE_TYPE    = DXE_DRIVER
++  VERSION_STRING = 0.1
++  ENTRY_POINT    = OnyxBdsFallbackEntry
++
++[Sources]
++  OnyxBdsFallbackDxe.c
++
++[Packages]
++  MdePkg/MdePkg.dec
++  MdeModulePkg/MdeModulePkg.dec
++  MsCorePkg/MsCorePkg.dec
++  UniXNUPkg/UniXNUPkg.dec
++
++[LibraryClasses]
++  BaseLib
++  DebugLib
++  MemoryAllocationLib
++  PcdLib
++  UefiBootServicesTableLib
++  UefiDriverEntryPoint
++
++[Protocols]
++  gEfiBdsArchProtocolGuid          ## CONSUMES
++  gEfiBlockIoProtocolGuid          ## CONSUMES
++  gEfiFirmwareVolume2ProtocolGuid  ## CONSUMES
++  gEfiSimpleFileSystemProtocolGuid ## CONSUMES
++  gEfiSimpleTextInProtocolGuid     ## CONSUMES
++  gEfiTimerArchProtocolGuid        ## CONSUMES
++
++[Pcd]
++  gUniXNUPkgTokenSpaceGuid.PcdUniXNUApplicationFile  ## CONSUMES
++
++#
++# TRUE on purpose. The whole point is to be dispatched no matter what the rest of
++# the platform is waiting for; the driver stands down by itself if BDS shows up,
++# and every decision it takes is a protocol lookup inside a timer callback.
++#
++[Depex]
++  TRUE
+diff --git a/Platforms/Xiaomi/onyxPkg/onyx.dsc b/Platforms/Xiaomi/onyxPkg/onyx.dsc
+index e9572e1..a5fce1e 100644
+--- a/Platforms/Xiaomi/onyxPkg/onyx.dsc
++++ b/Platforms/Xiaomi/onyxPkg/onyx.dsc
+@@ -126,6 +126,7 @@
+   #
+   onyxPkg/Drivers/OnyxBringupReportDxe/OnyxBringupReportDxe.inf
+   UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf
++  onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.inf
+   UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+   UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+   UniXNUPkg/Application/UniXNU/UniXNU.inf
+diff --git a/Platforms/Xiaomi/onyxPkg/onyx.fdf b/Platforms/Xiaomi/onyxPkg/onyx.fdf
+index 622cbb9..4f23e0b 100644
+--- a/Platforms/Xiaomi/onyxPkg/onyx.fdf
++++ b/Platforms/Xiaomi/onyxPkg/onyx.fdf
+@@ -80,6 +80,8 @@ READ_LOCK_CAP      = TRUE
+ READ_LOCK_STATUS   = TRUE
+ 
+   !include Include/APRIORI.inc
++  # Boot fallback: dispatched before anything can hang, stands down if BDS arrives.
++  INF onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.inf
+   !include Include/DXE.inc
+   !include Include/RAW.inc
+ 

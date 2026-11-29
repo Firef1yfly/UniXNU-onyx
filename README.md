@@ -128,6 +128,7 @@ The Mu-Silicium side is carried as a series in [patches/uefi](patches/uefi):
 | `0012` | UniXNUDxe: direct-start fallback when BDS has no option to start (kept for its registration and markers; `0014` is what actually fires) |
 | `0013` | host tests for that boot path |
 | `0014` | `DeviceBootManagerLib`: the hand-off happens in `DeviceBootManagerAfterConsole()`, before BDS reads a load option, so `PlatformBootManagerUnableToBoot()` is unreachable while the application is present |
+| `0015` | `OnyxBdsFallbackDxe`: dispatched before `Include/DXE.inc` with a PCD-only depex, it stands down when `BdsDxe` installs `BdsArch` and otherwise takes the boot after 30 s - because a deferred module cannot be measured from the panel |
 
 `0002` and `0003` were withdrawn: their content now lives in `0007`, `0008` and
 `0009`. The remaining series applies cleanly, in order, to a fresh
