@@ -146,3 +146,14 @@ Mu-Silicium 侧的改动以补丁序列形式维护在 [patches/uefi](patches/ue
 
 常用参考：[移植指南](https://unixnu.com/porting/)、[UEFI 固件](https://unixnu.com/porting/uefi-firmware)、
 [设备仓库规范](https://unixnu.com/porting/device-repository)、[bring-up](https://unixnu.com/porting/bring-up)。
+
+## 协作与许可证
+
+`main` 已设为受保护分支：改动通过 Pull Request 提交，并要求
+`porting-record / Porting record` 检查为绿。请先读 [CONTRIBUTING.md](CONTRIBUTING.md)——最容易被拒的
+是 `porting.toml` 的受管路径规则（改到受管路径就要在同一提交更新对应领域的 findings）。
+
+本仓库采用 BSD-2-Clause-Patent，与它协作的 UniXNU、Mu-Silicium 保持一致（[LICENSE](LICENSE)）。
+[NOTICE](NOTICE) 说明了它**不覆盖**什么：设备厂商固件、Apple 源码、以及每台设备专属的平台种子都不因
+这份许可而被重新授权；打包出来的启动镜像则继承它内含每一部分的义务。
+

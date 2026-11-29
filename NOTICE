@@ -1,0 +1,24 @@
+Scope of the license in this repository
+=======================================
+
+`LICENSE` (BSD-2-Clause-Patent) covers the files this repository authors: the
+porting record, the scripts, the tests, the documentation and the UEFI patches
+under `patches/uefi/`.
+
+It does not, and cannot, relicense anything the port consumes or refers to:
+
+- Vendor firmware, device trees and proprietary binaries of the Redmi Turbo 4
+  Pro (`onyx`) stay under their own terms. They are not committed here, and no
+  file in this repository grants a right to redistribute them.
+- Apple's XNU, Darwin and related sources are not licensed by this file. UniXNU
+  applies them under their own terms.
+- The Mu-Silicium and EDK II trees the firmware is built from are BSD-2-Clause
+  (Mu-Silicium carries several copyright holders, including Apple Inc. and ARM
+  Limited) and are separate checkouts, not part of this repository.
+- The platform seed (`UNIXNU_UNIQUE_CHIP_ID`) is a per-device secret. It is not
+  licensed here because it must not be published at all.
+
+Derived artefacts carry the obligations of everything they contain. A boot image
+built from this repository is a combination of the files licensed above and the
+vendor binaries it is packed with, so redistributing an image is a different
+question from redistributing this repository.

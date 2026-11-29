@@ -1,0 +1,17 @@
+# Who reviews what.
+#
+# `main` is protected with a required pull request and a required status check;
+# these owners are what GitHub suggests as reviewers. They are the paths that
+# decide what the firmware is and how it is gated, so a change there needs the
+# maintainer's eyes even when CI is green.
+
+*                       @Firef1yfly
+
+/patches/uefi/          @Firef1yfly
+/board.toml             @Firef1yfly
+/porting.toml           @Firef1yfly
+/inputs.toml            @Firef1yfly
+/.github/               @Firef1yfly
+/scripts/device-ladder.py    @Firef1yfly
+/scripts/accept-firmware.py  @Firef1yfly
+/docs/TAKEOVER-UEFI.md  @Firef1yfly

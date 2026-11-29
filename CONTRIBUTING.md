@@ -1,0 +1,95 @@
+# Contributing to the onyx port
+
+This repository is the device repository for the Redmi Turbo 4 Pro (`onyx`,
+SM8735) port of UniXNU. It follows the official device-repository rules: the
+porting record in `porting.toml` is part of the deliverable, CI gates it, and
+every claim is bound to an artefact hash rather than to a memory of a run.
+
+**`main` is protected.** Changes arrive as pull requests; the maintainer merges
+them. The repository owner keeps an administrative bypass so that a bring-up
+round in progress is not stopped mid-flight — do not rely on that path.
+
+## The two rules that are not negotiable
+
+1. **Never write to the device.** `fastboot boot` only. There is no `flash`,
+   `erase`, `write`, `wipe`, `format`, `partition`, `set_active`, `sideload` or
+   `update` in any script here, and a pull request that adds one is refused on
+   sight. The evidence harness enforces this in `scripts/device-ladder.py`; keep
+   it that way.
+2. **Bind every result to an artefact.** The firmware is not bit-reproducible
+   (two builds of identical sources differ in eight bytes of `PcdDxe`'s CodeView
+   record), so "it booted" is meaningless without the FD and image SHA-256 that
+   were on the wire. Records live in `docs/bringup/`.
+
+## Workflow
+
+```sh
+git clone https://github.com/<you>/UniXNU-onyx.git
+cd UniXNU-onyx
+git remote add upstream https://github.com/Firef1yfly/UniXNU-onyx.git
+git switch -c fix/<short-topic>
+# ... change, test, commit ...
+git push origin fix/<short-topic>
+# then open a pull request against Firef1yfly/UniXNU-onyx:main
+```
+
+Fill in `.github/pull_request_template.md`. A pull request is ready to merge when
+both of these are true:
+
+- the `porting-record / Porting record` check is green, and
+- the area findings it touched were updated in the same commits (see below).
+
+Run the same two checks locally before you push — CI runs exactly them:
+
+```sh
+cd tests && python3 -m unittest discover          # the host suite
+python3 ../UniXNU/scripts/porting-record.py check --device . --base origin/main
+```
+
+The record check needs a UniXNU checkout (set `UNIXNU_HOME`). Running it with
+`--base origin/main` is not optional: without a base it only checks structure and
+reports success on a change that CI will reject.
+
+## The owned-path rule
+
+`porting.toml` assigns every meaningful path to one or more areas. A change under
+an owned path must update that area's `findings` (and `evidence`, when there is
+an artefact) in the same commit. Some paths have several owners — `tests/**` is
+owned by `configuration`, `firmware` **and** `diagnostics` — so touching a test
+file means updating all three.
+
+Two habits that save a rejected push:
+
+- write the finding as a sentence about what is now true and what it does **not**
+  prove, not as a changelog line;
+- re-read `porting.toml` after editing it: a long findings string with an
+  unescaped `"` in it is invalid TOML and the checker will say so.
+
+## Commits
+
+- Imperative subject line, one idea per commit, body explains why the change is
+  true rather than what the diff does.
+- No `Co-authored-by:` footers unless the person asked for one.
+- Do not commit built artefacts (FD, boot images) or anything carrying the
+  device's platform seed; those belong to a run, not to the repository.
+
+## What needs the maintainer specifically
+
+- `patches/uefi/**`, `board.toml`, `porting.toml`, `.github/**` — these define
+  what the firmware is and how it is gated.
+- Anything that changes a claim already recorded in `docs/TAKEOVER-UEFI.md`: a
+  correction is welcome, but it has to replace the old claim, not sit beside it.
+
+## 中文要点
+
+- **main 受保护**：所有改动走 Pull Request，由维护者合并；仓库所有者保留管理员
+  直推权限，仅用于正在进行的上机/调试轮次，请不要依赖它。
+- **两条铁律**：① 只 `fastboot boot`，绝不写任何分区；② 每个结论都要绑定具体
+  产物的 SHA-256（固件不可位复现）。
+- **改动前先跑**：`cd tests && python3 -m unittest discover`，以及
+  `porting-record.py check --device . --base origin/main`（必须带 `--base`）。
+- **受管路径规则**：`porting.toml` 里每个受管路径（注意 `tests/**` 同时属于
+  configuration、firmware、diagnostics 三个领域）改动时，必须在**同一个提交**里
+  更新对应领域的 findings，否则 CI 会拒绝。
+- 提交信息用祈使句，一条提交一件事；不要擅自加 `Co-authored-by`；不要提交构建
+  产物与带设备种子（`UNIXNU_UNIQUE_CHIP_ID`）的文件。

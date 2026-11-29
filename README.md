@@ -171,3 +171,16 @@ interactive menu three consecutive times with a log saved for each run.
 
 Common references: [porting](https://unixnu.com/porting/), [UEFI firmware](https://unixnu.com/porting/uefi-firmware),
 [device repository](https://unixnu.com/porting/device-repository), [bring-up](https://unixnu.com/porting/bring-up).
+
+## Contributing and license
+
+`main` is protected: changes arrive as pull requests with the
+`porting-record / Porting record` check green. Read [CONTRIBUTING.md](CONTRIBUTING.md)
+first — the owned-path rule in `porting.toml` is the part that fails a push.
+
+This repository is BSD-2-Clause-Patent, matching the UniXNU and Mu-Silicium trees it
+works with ([LICENSE](LICENSE)). [NOTICE](NOTICE) states what that does *not* cover:
+the device's vendor firmware, Apple's sources and the per-device platform seed are
+not relicensed by it, and a packed boot image carries every obligation of what it
+contains.
+
