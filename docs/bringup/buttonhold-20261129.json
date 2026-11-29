@@ -12,7 +12,9 @@
     "directly_below": "Binaries/onyx/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf",
     "above": "onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf",
     "depex": "TRUE",
-    "paints": true
+    "paints": true,
+    "index": 67,
+    "of_90_modules": true
   },
   "artefacts": {
     "fd": {
@@ -29,11 +31,11 @@
   "readings": [
     {
       "observation": "the screen turns the hold colour and stays",
-      "implies": "the dispatch reaches position 105; OnyxPreBootDxe at 106 was never given the chance in this image, and in the plain image it therefore did run - so the hang is inside it or inside the application it starts"
+      "implies": "the dispatch reaches module 67 (the slot directly above OnyxPreBootDxe, which is module 67 in a 90-module list); in the plain image the preboot module therefore did run, so the hang is inside it or inside the application it starts"
     },
     {
       "observation": "the light blue screen stays and no colour appears",
-      "implies": "the dispatch never reaches position 105, so the stop is between SimpleFbDxe at 81 and ButtonsDxe at 105 and the extra ~24 s measured against a plain restart has some other cause than the preboot module"
+      "implies": "the dispatch never reaches module 67, so the stop is between SimpleFbDxe at 64 and ButtonsDxe at 66, and the extra ~24s measured against a plain restart has some other cause than the preboot module"
     },
     {
       "observation": "the screen turns the hold colour and then resets on its own",
@@ -42,11 +44,15 @@
   ],
   "does_not_prove": [
     "anything about the application: this image never starts it",
-    "which module between 81 and 105 stops the dispatch, if the answer is the second reading"
+    "which module between 64 and 66 stops the dispatch, if the answer is the second reading"
   ],
   "hardware_tested": false,
   "artefact_verified": {
     "how": "the generated FV listing of the build that produced this FD",
     "result": "OnyxButtonHoldDxe FILE_GUID 1ABD9608-E747-5356-998B-648D44482B70 is at FV offset 0x0048EDC8 and the next file is OnyxPreBootDxe 3A7B1C42-9D68-4E51-8C0F-2B6E5D4A91C3 at 0x00494E28, so the hold really is the file directly above the preboot module and a colour really does mean position 105 was reached"
+  },
+  "correction": {
+    "what": "an earlier version of this record and of the porting findings called these position 105 and 106. Those were line numbers in Include/DXE.inc, not module indices; the dispatch list has 90 INF entries and the tail is Fat 37, GraphicsConsoleDxe 58, SimpleFbDxe 64, UniXNURamDiskDxe 65, ButtonsDxe 66, OnyxPreBootDxe 67",
+    "when": "2026-11-29 13:05Z, found by running the probe plan over the dispatch list"
   }
 }

@@ -484,6 +484,65 @@ class HoldAfterTests(unittest.TestCase):
                          "MdeModulePkg/Universal/PCD/Dxe/Pcd.inf")
 
 
+class BaselineChannelTests(unittest.TestCase):
+    """The two measurable channels do not share a zero, and the decode must say which."""
+
+    AWAY = 35.126      # three cold control runs, leave-fastboot to reappear on USB
+    COMMAND = 44.187   # the same three runs, fastboot command to Android enumerating
+
+    def setUp(self):
+        self.tree = Tree()
+        self.manifest = PROBE.apply(self.tree.root, (3, 5), stall_ms=5000,
+                                    anchor_stall_ms=0, anchor=False)
+        self.assertEqual(len(self.manifest["markers"]), 3)
+
+    def tearDown(self):
+        PROBE.revert(self.tree.root)
+        self.tree.close()
+
+    def test_the_manifest_records_the_baseline_it_was_built_with(self):
+        self.assertEqual(self.manifest["baseline_seconds"], PROBE.BASELINE_SECONDS)
+        tree = Tree()
+        self.addCleanup(tree.close)
+        other = PROBE.apply(tree.root, (3, 5), stall_ms=5000, anchor_stall_ms=0,
+                            baseline_seconds=self.AWAY)
+        self.assertEqual(other["baseline_seconds"], self.AWAY)
+        PROBE.revert(tree.root)
+
+    def test_the_wrong_channel_gives_a_plausible_wrong_answer(self):
+        # Three markers ran, so the away-channel reading is AWAY + 15. Read against
+        # the command-to-Android baseline instead, the surplus looks like ~6 s of
+        # stalls - one marker - and the decode reports it as a clean step with a
+        # small residual. That is the hazard: tolerance cannot catch a channel mix,
+        # only naming the channel can.
+        seconds = self.AWAY + 15.0
+        away = PROBE.decode(self.manifest, seconds, self.AWAY)
+        command = PROBE.decode(self.manifest, seconds)
+        self.assertEqual(away["markers_that_ran"], 3)
+        self.assertTrue(away["within_tolerance"])
+        self.assertEqual(command["markers_that_ran"], 1)
+        self.assertLess(abs(command["residual_seconds"]), 1.5,
+                        "the wrong channel is quietly self-consistent, which is why the "
+                        "baseline is named in the manifest and printed in the result")
+
+    def test_a_reading_below_the_baseline_is_refused_rather_than_clamped(self):
+        with self.assertRaises(PROBE.ProbeError) as caught:
+            PROBE.decode(self.manifest, 10.0, self.AWAY)
+        self.assertIn("baseline", str(caught.exception))
+
+    def test_the_gates_channel_takes_the_override_too(self):
+        tree = Tree()
+        self.addCleanup(tree.close)
+        manifest = PROBE.apply_gates(tree.root)
+        PROBE.revert(tree.root)
+        weights = {marker["gate"]: marker["stall_ms"] / 1000.0
+                   for marker in manifest["markers"]}
+        gate = sorted(weights)[0]
+        seconds = self.AWAY + manifest["anchor_stall_ms"] / 1000.0 + weights[gate]
+        result = PROBE.decode(manifest, seconds, self.AWAY)
+        self.assertEqual(result["gates_that_ran"], [gate])
+
+
 class GateDecodeTests(unittest.TestCase):
     def setUp(self):
         self.tree = Tree()

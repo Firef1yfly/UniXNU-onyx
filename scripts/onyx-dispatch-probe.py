@@ -312,7 +312,8 @@ def _inf_text(name: str, index: int, why: str, stall_ms: int,
 
 
 def apply(mu: Path, window: tuple[int, int], stall_ms: int = STALL_MS,
-          anchor_stall_ms: int = ANCHOR_STALL_MS, anchor: bool = True) -> dict:
+          anchor_stall_ms: int = ANCHOR_STALL_MS, anchor: bool = True,
+          baseline_seconds: float = BASELINE_SECONDS) -> dict:
     mu = _resolved(mu)
     if _state(mu).exists():
         raise ProbeError(f'{mu / STATE_DIR} exists; run revert first')
@@ -382,7 +383,7 @@ def apply(mu: Path, window: tuple[int, int], stall_ms: int = STALL_MS,
         'anchor': planned['anchor'] if anchor else None,
         'markers': planned['markers'],
         'modules': {str(k): v for k, v in planned['modules'].items()},
-        'baseline_seconds': BASELINE_SECONDS,
+        'baseline_seconds': baseline_seconds,
         'tolerance_seconds': TOLERANCE_SECONDS,
     }
     (state / MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n')
@@ -628,13 +629,22 @@ def revert(mu: Path) -> list[str]:
     return restored
 
 
-def decode(manifest: dict, seconds: float) -> dict:
-    """Turn one stopwatch reading into the module the dispatch stopped in."""
+def decode(manifest: dict, seconds: float, baseline_seconds: float | None = None) -> dict:
+    """Turn one stopwatch reading into the module the dispatch stopped in.
+
+    `baseline_seconds` overrides what the manifest recorded, because the two
+    channels this repository can measure do not share a zero: `android_s` runs from
+    the fastboot command to Android enumerating (44.19 s measured three times), and
+    `away_s` runs from the device leaving fastboot to it reappearing on USB
+    (35.13 s, the same three control runs). Mixing them moves the reading by the
+    bootloader's own ~9 s and lands between two steps, so the caller has to say
+    which channel the number came from.
+    """
     if manifest.get('mode') == 'gates':
-        return decode_gates(manifest, seconds)
+        return decode_gates(manifest, seconds, baseline_seconds)
     stall = manifest['stall_ms'] / 1000.0
     anchor = manifest['anchor_stall_ms'] / 1000.0
-    baseline = manifest['baseline_seconds']
+    baseline = manifest['baseline_seconds'] if baseline_seconds is None else baseline_seconds
     tolerance = manifest['tolerance_seconds']
     window_start = manifest['window'][0]
     base_index = window_start - 1
@@ -682,14 +692,14 @@ def decode(manifest: dict, seconds: float) -> dict:
     }
 
 
-def decode_gates(manifest: dict, seconds: float) -> dict:
+def decode_gates(manifest: dict, seconds: float, baseline_seconds: float | None = None) -> dict:
     """Turn one stopwatch reading into the set of gates that ran.
 
     The stalls are binary weights, so every subset of gates has its own total:
     unlike the positional probe this does not assume any dispatch order, which is
     the whole point - a deferred module has no usable position.
     """
-    baseline = manifest['baseline_seconds']
+    baseline = manifest['baseline_seconds'] if baseline_seconds is None else baseline_seconds
     tolerance = manifest['tolerance_seconds']
     anchor = manifest['anchor_stall_ms'] / 1000.0
     weights = {marker['gate']: marker['stall_ms'] / 1000.0
@@ -770,6 +780,9 @@ def main(argv: list[str]) -> int:
     p_apply.add_argument('--stall-ms', type=int, default=STALL_MS)
     p_apply.add_argument('--anchor-stall-ms', type=int, default=ANCHOR_STALL_MS)
     p_apply.add_argument('--no-anchor', action='store_true')
+    p_apply.add_argument('--baseline-seconds', type=float, default=BASELINE_SECONDS,
+                         help='what the stopwatch measures: 44 for command-to-Android, '
+                              '35.126 for leave-fastboot-to-reappear')
 
     p_gates = sub.add_parser(
         'gates', help='insert one dependency-gated marker per protocol')
@@ -796,6 +809,9 @@ def main(argv: list[str]) -> int:
     p_decode.add_argument('--manifest', type=Path,
                           help=f'default: <mu>/{STATE_DIR}/{MANIFEST}')
     p_decode.add_argument('--seconds', type=float, required=True)
+    p_decode.add_argument('--baseline-seconds', type=float, default=None,
+                          help='override the baseline the manifest recorded, when the '
+                               'reading came from the other of the two channels')
 
     args = parser.parse_args(argv)
     try:
@@ -808,7 +824,8 @@ def main(argv: list[str]) -> int:
             if mu is None:
                 parser.error('--mu or UNIXNU_UEFI is required')
             manifest = apply(_resolved(mu), args.window, args.stall_ms,
-                             args.anchor_stall_ms, not args.no_anchor)
+                             args.anchor_stall_ms, not args.no_anchor,
+                             args.baseline_seconds)
             print(json.dumps({k: manifest[k] for k in
                               ('window', 'stall_ms', 'anchor_stall_ms',
                                'anchor', 'markers')}, indent=2))
@@ -834,7 +851,8 @@ def main(argv: list[str]) -> int:
             path = args.manifest or (mu / STATE_DIR / MANIFEST if mu else None)
             if path is None:
                 parser.error('--manifest or --mu/UNIXNU_UEFI is required')
-            result = decode(json.loads(Path(path).read_text()), args.seconds)
+            result = decode(json.loads(Path(path).read_text()), args.seconds,
+                            args.baseline_seconds)
             print(json.dumps(result, indent=2))
             return EXIT_OK if result['within_tolerance'] else EXIT_FAILED
     except ProbeError as error:

@@ -1404,7 +1404,14 @@ both of which change how every earlier panel reading must be read:
   framebuffer buffer it captured before GOP existed; once a GOP consumer owns the
   screen, nothing `DEBUG` writes can be seen. Earlier rounds used that last line as
   evidence of where dispatch stopped, and it is not that evidence. The dispatch in
-  these frames reaches module 68 and beyond.
+  these frames reaches module 58 (GraphicsConsoleDxe) and everything before it.
+
+  A transcription error was caught and fixed the same day: an earlier version of
+  this section, and of the row above, named positions 105 and 106 for `ButtonsDxe`
+  and `OnyxPreBootDxe`. Those were line numbers in `Include/DXE.inc`, not module
+  indices. The dispatch list has 90 INF entries and the tail is `Fat` 37,
+  `GraphicsConsoleDxe` 58, `SimpleFbDxe` 64, `UniXNURamDiskDxe` 65, `ButtonsDxe` 66,
+  `OnyxPreBootDxe` 67.
 
 What is still not separated: `DisplayBootGraphic (BG_NO_BOOT_OS)` could also paint
 a graphic later, over the blue. Both would look featureless on a photograph. The
