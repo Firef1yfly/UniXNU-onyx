@@ -104,11 +104,23 @@ class Repo:
 
 
 def run(repo: Repo, *args) -> tuple[int, str]:
+    """Run the checker against a throwaway repository, without the real checkout.
+
+    ``UNIXNU_HOME`` is cleared on purpose: the fixture's porting.toml is a stub
+    with no board.toml, so pointing the shared record checker at it would test the
+    checker's error paths rather than this script's. The skip is asserted
+    separately by the one test that wants it.
+    """
     import contextlib
     import io
     captured = io.StringIO()
-    with contextlib.redirect_stdout(captured):
-        code = HANDOFF.main(['--device', str(repo.root), '--base', 'upstream', *args])
+    previous = os.environ.pop('UNIXNU_HOME', None)
+    try:
+        with contextlib.redirect_stdout(captured):
+            code = HANDOFF.main(['--device', str(repo.root), '--base', 'upstream', *args])
+    finally:
+        if previous is not None:
+            os.environ['UNIXNU_HOME'] = previous
     return code, captured.getvalue()
 
 
@@ -131,12 +143,7 @@ class CleanBranchTests(unittest.TestCase):
         self.repo.git('switch', '-q', '-c', 'fix/topic')
         self.repo.write('docs/TAKEOVER-UEFI.md', 'updated\n')
         self.repo.commit('docs: update')
-        previous = os.environ.pop('UNIXNU_HOME', None)
-        try:
-            code, output = run(self.repo)
-        finally:
-            if previous is not None:
-                os.environ['UNIXNU_HOME'] = previous
+        code, output = run(self.repo)
         self.assertEqual(code, 0, output)
         self.assertIn('skips are not passes', output)
         self.assertIn('UNIXNU_HOME', output)
