@@ -37,7 +37,7 @@
       "path": "out/onyx-diag-tailhold.img",
       "text_offset": "0x0",
       "note": "paints one full-screen colour, then spins",
-      "reading": "observed: the screen turned a colour that is not the light blue and stayed there while the device remained off USB for the whole 110 s window (ladder-20261129T042530Z.json)"
+      "reading": "RETRACTED: the operator corrected the observation. Both tail-hold runs - b4350bac (paint) and 1d16f48f (paint-less) - ended on the light blue screen and stayed there. Neither run shows the hold colour, so the hold never dispatched."
     }
   },
   "controls_on_file": [
@@ -64,8 +64,8 @@
     "that a failing application was the cause: the hold only separates 'the module returned' from 'the module did not return'",
     "any milestone: milestone 1 still requires one image hash cold-booting into an interactive menu three times with a saved log each time"
   ],
-  "hardware_tested": true,
-  "conclusion": "OnyxPreBootDxe returns. The hold placed directly below it dispatched, painted and spun, so the module that starts the application is not where the boot stops - whatever happens next happens inside the application it started, or in the modules after it. The painting variant cannot say more than that, because its own fill erases the log it was meant to preserve.",
+  "hardware_tested": false,
+  "conclusion": "RETRACTED. The earlier conclusion that OnyxPreBootDxe returns was drawn from a mis-reported colour and does not hold. What the two runs actually establish is the opposite: the hold placed directly below OnyxPreBootDxe did not run, the console driver still cleared the screen, and the phone then stayed off USB with the light blue frame, so the dispatch stops at or before that hold. GraphicsConsoleDxe is list position 68 and defers only until SimpleFbDxe publishes GOP at 81, so it runs before the preboot module at 106 - which is why its clear is on screen and the preboot module's own log can never be. The stop is therefore somewhere between SimpleFbDxe and the hold, and the next experiment places a painting hold above OnyxPreBootDxe to say which side of it the dispatch reaches.",
   "superseded_by": {
     "why": "the fill proves the hold ran but destroys the log, which is the other half of the question",
     "artefacts": {
@@ -86,5 +86,10 @@
       "the panel keeps the dispatch log and no ONYX-PREBOOT line is in it: the preboot module did not print, which contradicts the painted reading above and would mean the two builds differ in placement rather than in behaviour"
     ]
   },
-  "hardware_tested_note": "the painted variant was run on 2026-11-29 04:21Z; the paint-less replacement is built and bound, not yet run"
+  "hardware_tested_note": "the painted variant was run on 2026-11-29 04:21Z; the paint-less replacement is built and bound, not yet run",
+  "correction": {
+    "by": "device owner, 2026-11-29 12:40Z",
+    "what": "both runs showed the light blue screen, not a colour",
+    "effect": "the dispatch does not reach the module placed below OnyxPreBootDxe"
+  }
 }

@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "record_kind": "pre_registration",
+  "title": "A painting hold above the module that starts the application",
+  "question": "Does the dispatch reach the keypad module at list position 105, i.e. does OnyxPreBootDxe at 106 ever run?",
+  "context": [
+    "Two tail-hold runs ended on the light blue screen with no hold colour: a hold placed directly below OnyxPreBootDxe never dispatched.",
+    "GraphicsConsoleDxe is list position 68 and defers only until SimpleFbDxe publishes GOP at 81, so it clears the framebuffer before the preboot module runs. That is why the preboot log cannot be photographed and why a colour is the only readable signal past that point."
+  ],
+  "placement": {
+    "module": "onyxPkg/Drivers/OnyxButtonHoldDxe/OnyxButtonHoldDxe.inf",
+    "directly_below": "Binaries/onyx/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf",
+    "above": "onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf",
+    "depex": "TRUE",
+    "paints": true
+  },
+  "artefacts": {
+    "fd": {"sha256": "c21ec635fb4652bfd630c7dd1c2df9d7884755bf40ecf68e3af8d72444eee759", "bytes": 3145728},
+    "image": {"sha256": "9a717824da00c69bc1ccb194cf921743c4e1608e9171735b22cc69e75a01b4dd", "bytes": 20779008, "path": "out/onyx-diag-buttonhold.img", "text_offset": "0x0"}
+  },
+  "readings": [
+    {
+      "observation": "the screen turns the hold colour and stays",
+      "implies": "the dispatch reaches position 105; OnyxPreBootDxe at 106 was never given the chance in this image, and in the plain image it therefore did run - so the hang is inside it or inside the application it starts"
+    },
+    {
+      "observation": "the light blue screen stays and no colour appears",
+      "implies": "the dispatch never reaches position 105, so the stop is between SimpleFbDxe at 81 and ButtonsDxe at 105 and the extra ~24 s measured against a plain restart has some other cause than the preboot module"
+    },
+    {
+      "observation": "the screen turns the hold colour and then resets on its own",
+      "implies": "the hold ran but something released the CPU; treat the run as unusable and repeat with a longer observation"
+    }
+  ],
+  "does_not_prove": [
+    "anything about the application: this image never starts it",
+    "which module between 81 and 105 stops the dispatch, if the answer is the second reading"
+  ],
+  "hardware_tested": false
+}
