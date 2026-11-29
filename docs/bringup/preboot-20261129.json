@@ -9,7 +9,7 @@
     "ffs_guid": "3A7B1C42-9D68-4E51-8C0F-2B6E5D4A91C3",
     "log_prefix": "ONYX-PREBOOT: ",
     "expected_binary_depex": "PUSH(gEfiPcdProtocolGuid) END",
-    "placement": "Include/DXE.inc, directly after the display-driver build block (SimpleFbDxe on this platform) and before ButtonsDxe; the inner volume order is SimpleFbDxe 64, OnyxPreBootDxe 65, ButtonsDxe 66",
+    "placement": "Include/DXE.inc: the UniXNURamDiskDxe INF directly before the pre-boot module, which itself sits directly after the display-driver block; inner volume order is Fat 39, SimpleFbDxe 64, UniXNURamDiskDxe 65, OnyxPreBootDxe 66, ButtonsDxe 67",
     "why_that_position": "The menu draws with gEfiGraphicsOutputProtocolGuid directly (UniXNULib/Ui.c takes HandleProtocol on ConsoleOutHandle and then LocateProtocol) and falls back to a text UI only when that fails, and the only module in this build that installs GOP is SimpleFbDxe (Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c calls InstallMultipleProtocolInterfaces with it). 0016 placed this driver directly before GraphicsConsoleDxe, which is earlier in the FDF than SimpleFbDxe, so the application would have started without a graphics console. The position is still the design: any protocol dependency of this module's own would make it deferrable, which is the failure mode it exists to work around.",
     "entry_behaviour": [
       "log whether gEfiGraphicsOutputProtocolGuid is installed at this position, with its mode",
@@ -19,16 +19,18 @@
       "read that file's PE32 section, LoadImage(TRUE, gImageHandle, NULL, ...), StartImage",
       "on any failure, log why and return EFI_SUCCESS so the dispatch continues"
     ],
-    "module_index_in_inner_fv": 65,
+    "module_index_in_inner_fv": 66,
     "neighbours_in_inner_fv": {
       "64": "SimpleFbDxe (installs GOP)",
-      "65": "OnyxPreBootDxe",
-      "66": "ButtonsDxe"
-    }
+      "65": "UniXNURamDiskDxe (publishes the payload block device)",
+      "66": "OnyxPreBootDxe",
+      "67": "ButtonsDxe"
+    },
+    "payload_volume": "UniXNULib/Config.c finds its configuration by scanning SimpleFileSystem handles, and the only filesystem a fresh boot has is the FAT over the ramdisk. Until 0018 the ramdisk driver was listed after the DXE include - past the point the dispatch stops - so it had never run and the application was started onto a platform with no payload volume. Its BlockIo handle is now published before this module runs, and this module's ConnectBlockDevices triggers FAT's binding."
   },
   "artefacts": {
     "fd": {
-      "sha256": "34bf4adf64ac24ecc2d2a801b03c1d4ae4c022ea1124dcb91630bcf096c1a370",
+      "sha256": "793be978d36f48377c94869158e5cb039f05689fd84bf1c6d0f7f1c1f0e439a3",
       "bytes": 3145728,
       "shelved_as": "out/onyx-diag-preboot.fd",
       "inner_ffs": 112,
@@ -45,11 +47,11 @@
     "image": {
       "path": "out/onyx-diag-preboot.img",
       "bytes": 20779008,
-      "sha256": "ffb147be250c178007280976280722e7faf12626243b8bb8567ea8d3f97dc975",
+      "sha256": "992910390ae3946a2355d041bb6d292e7ddd1a1a9ad60a1532956f8bb2a70c4a",
       "text_offset": 0,
       "text_offset_zeroed_from": 2802843648,
       "kernel_field_bytes": 3993161,
-      "kernel_field_fd_sha256_at_offset_256": "34bf4adf64ac24ecc2d2a801b03c1d4ae4c022ea1124dcb91630bcf096c1a370",
+      "kernel_field_fd_sha256_at_offset_256": "793be978d36f48377c94869158e5cb039f05689fd84bf1c6d0f7f1c1f0e439a3",
       "dtb_bytes": 847177
     }
   },
@@ -57,6 +59,10 @@
     {
       "observation": "ONYX-PREBOOT lines appear with 'GOP: <w>x<h>' and then the menu",
       "interpretation": "the dispatch reaches the 65th module, the display driver worked, and the application can draw. Milestone 1's menu becomes reachable without a boot manager."
+    },
+    {
+      "observation": "ONYX-PREBOOT lines with 'filesystems after connect: 0' followed by a menu without its payload",
+      "interpretation": "the ramdisk driver did not publish a block device, so the payload FAT never appeared; the count names it without needing a photo"
     },
     {
       "observation": "ONYX-PREBOOT lines appear with 'GOP: none at this position'",
@@ -77,7 +83,7 @@
       {
         "order": 1,
         "image": "out/onyx-diag-preboot.img",
-        "sha256": "ffb147be250c178007280976280722e7faf12626243b8bb8567ea8d3f97dc975"
+        "sha256": "992910390ae3946a2355d041bb6d292e7ddd1a1a9ad60a1532956f8bb2a70c4a"
       },
       {
         "order": 2,
@@ -97,5 +103,5 @@
     "that dispatch reaches the 60th module on this board",
     "anything about authentication: LoadImage of a file in the firmware volume is whatever the DXE core already enforces, unchanged by this driver"
   ],
-  "supersedes": "This record replaces the 0016 placement (directly before GraphicsConsoleDxe, FD 508146aa / image 6b0e451e), which could only produce a headless menu: the GOP producer sits later in the FDF than that position."
+  "supersedes": "This record replaces both the 0016 placement (before GraphicsConsoleDxe, FD 508146aa / image 6b0e451e) and the 0017 one (FD 34bf4adf / image ffb147be): the first had no GOP, and neither had a payload volume."
 }

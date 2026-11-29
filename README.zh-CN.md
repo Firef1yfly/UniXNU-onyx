@@ -115,6 +115,7 @@ Mu-Silicium 侧的改动以补丁序列形式维护在 [patches/uefi](patches/ue
 | `0015` | `OnyxBdsFallbackDxe`：排在 `Include/DXE.inc` 之前、depex 只依赖 PCD；`BdsDxe` 装上 `BdsArch` 时它原地退出，否则 30 秒后自己接管启动——因为被延迟调度的模块无法从面板上测量 |
 | `0016` | `OnyxPreBootDxe`：排在 `Include/DXE.inc` 里 `GraphicsConsoleDxe` 正前方，入口处直接启动应用——因为 `BdsArch` 是 `BdsDxe` 驱动入口装的（不代表 `BdsEntry` 跑了），而模块卡在自己入口握着 TPL 时定时器回调根本不会送达 |
 | `0017` | 把它挪到显示驱动（本板唯一的 GOP 生产者 `SimpleFbDxe`）之后，并让它打印该位置是否有 GOP——菜单用 GOP 绘制，原来的位置只能得到无头菜单 |
+| `0018` | 把 `UniXNURamDiskDxe` 从 `onyx.fdf`（派发根本到不了）挪进 `Include/DXE.inc`、排在 `OnyxPreBootDxe` 正前方——菜单从文件系统读配置，而刚启动的板子上唯一的文件系统就是这个载荷 ramdisk |
 
 `0002`、`0003` 已撤回，内容并入 `0007`、`0008`、`0009`。其余序列可在全新的
 `Firef1yfly/Mu-Silicium` 检出上按顺序干净应用，并精确重建出产出"已验收固件卷"的那棵树

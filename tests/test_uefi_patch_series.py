@@ -52,6 +52,7 @@ SERIES = [
     '0015-onyx-bds-fallback-dxe.patch',
     '0016-onyx-preboot-app-start.patch',
     '0017-onyx-preboot-after-gop.patch',
+    '0018-onyx-ramdisk-before-preboot.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -70,6 +71,7 @@ TARGETS = {
     '0015-onyx-bds-fallback-dxe.patch': 'M',
     '0016-onyx-preboot-app-start.patch': 'M',
     '0017-onyx-preboot-after-gop.patch': 'M',
+    '0018-onyx-ramdisk-before-preboot.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -415,6 +417,47 @@ class PreBootTests(unittest.TestCase):
             if stripped.startswith(('gEfiMdePkgTokenSpaceGuid', 'DeviceBootManagerLib|',
                                     'FdtLib|', 'gUniXNUPkgTokenSpaceGuid.PcdUniXNUDeviceModel')):
                 self.fail(f'0016 re-adds {stripped}, which an earlier patch already provides')
+
+
+class PayloadVolumeBeforeBootTests(unittest.TestCase):
+    """0018 puts the payload ramdisk in front of the module that starts the menu.
+
+    The boot manager reads its configuration from a filesystem, and the only
+    filesystem a fresh boot has is the FAT over the ramdisk the payload lives on.
+    With the ramdisk driver listed after `!include Include/DXE.inc` - past the
+    point the dispatch stops here - it never ran, so the application was being
+    started onto a platform with no payload volume. Order, again, is the design.
+    """
+
+    PATCH = '0018-onyx-ramdisk-before-preboot.patch'
+    DXE = 'Platforms/Xiaomi/onyxPkg/Include/DXE.inc'
+    FDF = 'Platforms/Xiaomi/onyxPkg/onyx.fdf'
+    RAMDISK = 'UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf'
+
+    def test_the_ramdisk_is_added_before_the_pre_boot_module(self):
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.DXE}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch {self.DXE}')
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        added = [index for index, line in enumerate(lines)
+                 if line.startswith('+') and self.RAMDISK in line]
+        pre = [index for index, line in enumerate(lines)
+               if line.lstrip('+ ') .startswith('INF') and 'OnyxPreBootDxe.inf' in line]
+        self.assertEqual(len(added), 1, 'the ramdisk INF is added once')
+        self.assertTrue(pre, 'the hunk has to show where it lands relative to the boot module')
+        self.assertLess(added[0], pre[0],
+                        'the ramdisk must be dispatched before the module that starts the '
+                        'application, or the menu starts without a payload volume')
+
+    def test_the_line_leaves_the_fdf_because_that_position_never_ran(self):
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.FDF}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch {self.FDF}')
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        self.assertTrue(
+            any(line.startswith('-') and self.RAMDISK in line for line in lines),
+            'the FDF copy has to go: two copies would mean two FFS entries with one '
+            'FILE_GUID, and leaving only the FDF copy leaves the module unreachable')
 
 
 class UefiSeriesTests(unittest.TestCase):

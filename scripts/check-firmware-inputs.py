@@ -203,14 +203,22 @@ def check_platform_files(uefi: Path, report: Report) -> None:
             report.fail(f'{uefi / relative} is missing; the board names it in [firmware] dsc/fdf')
     fdf, dsc = (uefi / BOARD_FIRMWARE[1]), (uefi / BOARD_FIRMWARE[0])
     if fdf.is_file():
+        # The volume is built from onyx.fdf *and* the include lists it pulls in, so a
+        # module may be placed in either. The requirement is that the chain carries
+        # it somewhere dispatch reaches, not that it sits in one particular file.
         text = fdf.read_text(encoding='utf-8', errors='replace')
+        include = fdf.parent / 'Include' / 'DXE.inc'
+        if include.is_file():
+            text += include.read_text(encoding='utf-8', errors='replace')
         absent = [line for line in REQUIRED_FDF_LINES if line not in text]
         if absent:
-            report.fail('onyx.fdf no longer carries: ' + ', '.join(absent),
+            report.fail('the FDF chain (onyx.fdf + Include/DXE.inc) no longer carries: '
+                        + ', '.join(absent),
                         'restore the module lines; a missing one surfaces as "No Operating '
                         'System Found" on the device, not as a build error')
         else:
-            report.fixed.append(f'onyx.fdf carries all {len(REQUIRED_FDF_LINES)} required modules')
+            report.fixed.append(f'onyx.fdf + Include/DXE.inc carry all '
+                                f'{len(REQUIRED_FDF_LINES)} required modules')
     if dsc.is_file():
         text = dsc.read_text(encoding='utf-8', errors='replace')
         absent = [item for item in REQUIRED_DSC_TEXT if item not in text]

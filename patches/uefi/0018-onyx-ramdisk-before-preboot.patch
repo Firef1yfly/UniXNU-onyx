@@ -1,0 +1,52 @@
+# onyx port 0018: publish the payload ramdisk before the boot manager starts
+#
+# Scope: the UniXNURamDiskDxe INF moves out of onyx.fdf (where it sat after
+#   `!include Include/DXE.inc`) and into Include/DXE.inc, directly before
+#   OnyxPreBootDxe.
+# Why: the boot manager reads its configuration from a filesystem
+#   (UniXNULib/Config.c scans SimpleFileSystem handles for the path in
+#   PcdUniXNUConfigPath), and the only filesystem a fresh boot has is the FAT the
+#   ramdisk driver exposes for the payload. In the previous volume the ramdisk
+#   driver was listed after the include, which on this board is past the point the
+#   dispatch stops - the same reason an end-of-volume probe never ran - so it had
+#   never executed and OnyxPreBootDxe had been offering the application a platform
+#   with no payload volume at all.
+# Order after this patch (inner volume): Fat 39, SimpleFbDxe 64,
+#   UniXNURamDiskDxe 65, OnyxPreBootDxe 66. FAT is dispatched long before the
+#   ramdisk appears, so its binding is already in place; OnyxPreBootDxe connects
+#   the BlockIo handles it publishes, which is what makes the payload filesystem
+#   exist before the application starts.
+# Limits: this only moves a module earlier in the platform's own FDF chain; it
+#   does not change what the driver does, and it has never run on hardware. If the
+#   dispatch stops before the 65th module the ramdisk still never runs, and the
+#   reading is the same silence the driver already produces.
+diff --git a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc b/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
+index 9a0caaa..865f0a6 100644
+--- a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
++++ b/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
+@@ -89,6 +89,13 @@
+   # header for the two core-source facts that make a dependency expression useless
+   # here.
+   #
++  # The payload volume has to exist before the module below starts the boot manager:
++  # UniXNU reads its configuration from a filesystem, and this driver publishes the
++  # ramdisk block device that FAT then mounts. onyx.fdf used to carry this INF after
++  # this include, which is past the point the dispatch stops on this board, so the
++  # driver had never run and the payload volume had never existed.
++  #
++  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+   INF onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+ 
+   INF Binaries/onyx/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf
+diff --git a/Platforms/Xiaomi/onyxPkg/onyx.fdf b/Platforms/Xiaomi/onyxPkg/onyx.fdf
+index 4f23e0b..118a247 100644
+--- a/Platforms/Xiaomi/onyxPkg/onyx.fdf
++++ b/Platforms/Xiaomi/onyxPkg/onyx.fdf
+@@ -90,7 +90,6 @@ READ_LOCK_STATUS   = TRUE
+ 
+   # UniXNU boot manager stack
+   INF UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf
+-  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+   INF UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+   INF UniXNUPkg/Application/UniXNU/UniXNU.inf
+   INF DarwinBootPkg/Driver/DarwinBoot.inf

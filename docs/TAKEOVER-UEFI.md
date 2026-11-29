@@ -1161,3 +1161,33 @@ different failures.
   in front of the module, so silence means "the dispatch stopped at or before the
   65th module" - a narrower reading than `0016`'s, bought for the chance of a
   visible menu.
+
+### And the payload volume has to exist before the menu is offered it
+
+`OnyxPreBootDxe` at the position `0017` chose still started the application onto a
+platform with no payload volume, which is quieter but no better: `UniXNULib/Config.c`
+finds the boot manager's configuration by scanning `SimpleFileSystem` handles, and
+the only filesystem a fresh boot has is the FAT over the ramdisk the payload lives
+on. `UniXNURamDiskDxe` was listed in `onyx.fdf` *after* `!include Include/DXE.inc` -
+the same place the end-of-volume probe that never ran had been - so on this board it
+had never executed.
+
+`0018` moves that INF into `Include/DXE.inc` directly before the pre-boot module.
+The inner volume now reads: `Fat` 39, `SimpleFbDxe` 64, `UniXNURamDiskDxe` 65,
+`OnyxPreBootDxe` 66, `ButtonsDxe` 67. FAT is dispatched long before the ramdisk
+appears, so its binding is already installed; `OnyxPreBootDxe` connects the `BlockIo`
+handles, which is what turns the payload into a filesystem before the application
+starts.
+
+`scripts/check-firmware-inputs.py` now checks its required module lines against the
+whole FDF chain (`onyx.fdf` plus `Include/DXE.inc`) rather than one file - the volume
+is built from both, and a platform module may legitimately be ordered inside the
+include list.
+
+- FD `793be978d36f48377c94869158e5cb039f05689fd84bf1c6d0f7f1c1f0e439a3`,
+  3,145,728 bytes, shelved as `out/onyx-diag-preboot.fd`; 112 inner FFS, 14
+  `ONYX-PREBOOT` markers.
+- Image `out/onyx-diag-preboot.img`, 20,779,008 bytes, SHA-256
+  `992910390ae3946a2355d041bb6d292e7ddd1a1a9ad60a1532956f8bb2a70c4a`.
+- New reading: `filesystems after connect: 0` with a menu that has no payload names
+  the ramdisk driver without needing a photograph.
