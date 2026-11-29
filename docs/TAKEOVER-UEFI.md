@@ -1132,3 +1132,32 @@ the patch.
 
 This image replaces the fallback image as the first attempt, because booting the
 fallback can only produce a reading about a mechanism that cannot fire.
+
+### Corrected the same day: the position must follow the GOP producer
+
+`0016` placed `OnyxPreBootDxe` directly before `GraphicsConsoleDxe`. That is
+earlier in the FDF than `SimpleFbDxe`, and `SimpleFbDxe` is the only module in
+this build that installs `gEfiGraphicsOutputProtocolGuid`
+(`Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c` calls
+`InstallMultipleProtocolInterfaces` with it; no other INF declares it as
+`PRODUCES`). The menu draws with GOP directly - `UniXNULib/Ui.c` takes
+`HandleProtocol` on `ConsoleOutHandle` and then `LocateProtocol`, falling back to
+a text UI only when that fails - so `0016`'s position could only ever produce a
+headless menu.
+
+`0017` moves the INF directly after the display-driver build block and before
+`ButtonsDxe`. The inner volume order is now `SimpleFbDxe` 64, `OnyxPreBootDxe`
+65, `ButtonsDxe` 66, and the driver's `DXE_DEPEX` is still
+`PUSH(gEfiPcdProtocolGuid) END`. It also prints whether GOP is installed at that
+position and in which mode, because "ran and found no GOP" and "never ran" are
+different failures.
+
+- FD `34bf4adf64ac24ecc2d2a801b03c1d4ae4c022ea1124dcb91630bcf096c1a370`,
+  3,145,728 bytes, shelved as `out/onyx-diag-preboot.fd`; 112 inner FFS, 14
+  `ONYX-PREBOOT` markers.
+- Image `out/onyx-diag-preboot.img`, 20,779,008 bytes, SHA-256
+  `ffb147be250c178007280976280722e7faf12626243b8bb8567ea8d3f97dc975`.
+- The cost is in the patch header: three more drivers and `SimpleFbDxe` now sit
+  in front of the module, so silence means "the dispatch stopped at or before the
+  65th module" - a narrower reading than `0016`'s, bought for the chance of a
+  visible menu.

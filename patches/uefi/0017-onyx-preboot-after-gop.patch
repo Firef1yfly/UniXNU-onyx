@@ -1,0 +1,144 @@
+# onyx port 0017: move the pre-BDS start after the driver that installs GOP
+#
+# Scope: Include/DXE.inc moves the OnyxPreBootDxe INF from directly before
+#   GraphicsConsoleDxe to directly after the display-driver block (SimpleFbDxe in
+#   the default branch, DisplayDxe when USE_CUSTOM_DISPLAY_DRIVER is 1), and the
+#   driver itself now reports whether gEfiGraphicsOutputProtocolGuid is installed
+#   at that position before it starts the application.
+# Why 0016's position is wrong: in this volume the only module that installs
+#   gEfiGraphicsOutputProtocolGuid is SimpleFbDxe
+#   (Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c calls
+#   InstallMultipleProtocolInterfaces with it; no other INF in the build declares
+#   it as PRODUCES), and it sits after GraphicsConsoleDxe in the FDF. The menu
+#   draws with GOP directly - UniXNULib/Ui.c takes HandleProtocol on
+#   ConsoleOutHandle and then LocateProtocol - and falls back to a text UI only
+#   when that fails, so starting the application before SimpleFbDxe can produce a
+#   headless menu at best. Starting it after the display driver is the first
+#   position where a graphics menu is possible at all.
+# Why the reading is still useful: the GOP line is a fact about the dispatch, not
+#   a condition. "OnyxPreBootDxe ran and reported no GOP" and "OnyxPreBootDxe
+#   never ran" are different failures, and only the first one says the display
+#   driver failed.
+# Limits: the module is now behind three more drivers (SPIDxe, SdccDxe,
+#   FeatureEnablerDxe) and behind SimpleFbDxe itself, so if the dispatch stops
+#   before any of them this patch produces nothing at all - a narrower reading
+#   than 0016's, bought for the chance of a visible menu. It has never run on
+#   hardware. The dispatch-order claim above is the FDF order, not a measurement:
+#   a module whose depex is unmet is dispatched later than its position.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index 18e661d..03d26af 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -21,12 +21,17 @@
+      A callback that never runs is not a fallback.
+ 
+   So this driver does not wait at all. It is placed in Include/DXE.inc directly
+-  before GraphicsConsoleDxe - after the disk stack, FAT, SimpleFileSystem and the
+-  console drivers, and before the module the panel goes grey at. On entry it
++  after the display driver block - on this platform SimpleFbDxe, the only module
++  that installs gEfiGraphicsOutputProtocolGuid - because the menu draws with GOP
++  directly (UniXNULib/Ui.c takes HandleProtocol on ConsoleOutHandle, then
++  LocateProtocol) and falls back to a text UI only when that fails. Starting the
++  application before that driver can only produce a headless menu. On entry it
+   starts the application through the same steps `DeviceBootManagerLib` uses:
+   connect the block devices the payload volume needs, connect the console input,
+   find the firmware volume carrying PcdUniXNUApplicationFile, read its PE32
+-  section and LoadImage/StartImage it.
++  section and LoadImage/StartImage it. The first line it prints says whether GOP
++  is installed at that position, because "ran without GOP" and "never ran" are
++  different failures.
+ 
+   If the application cannot be started, this driver returns EFI_SUCCESS after
+   saying why, so the dispatch continues exactly as it does today. Doing nothing
+@@ -46,6 +51,7 @@
+ #include <Library/UefiBootServicesTableLib.h>
+ #include <Protocol/BlockIo.h>
+ #include <Protocol/FirmwareVolume2.h>
++#include <Protocol/GraphicsOutput.h>
+ #include <Protocol/SimpleFileSystem.h>
+ #include <Protocol/SimpleTextIn.h>
+ 
+@@ -239,12 +245,36 @@ OnyxPreBootEntry (
+   IN EFI_SYSTEM_TABLE  *SystemTable
+   )
+ {
++  EFI_GRAPHICS_OUTPUT_PROTOCOL  *Gop;
++  EFI_STATUS                    Status;
++
+   if (mAttempted) {
+     return EFI_SUCCESS;
+   }
+ 
+   mAttempted = TRUE;
+ 
++  //
++  // The menu draws with GOP directly (UniXNULib/Ui.c: HandleProtocol on
++  // ConsoleOutHandle, then LocateProtocol) and falls back to a text UI only when
++  // that fails, so whether GOP is installed at this position decides whether the
++  // click can produce a graphics menu or a headless one. This line is the reading,
++  // not a condition: the start happens either way, because a headless menu that
++  // logs is still more than a grey screen.
++  //
++  Gop    = NULL;
++  Status = gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&Gop);
++  if (EFI_ERROR (Status) || (Gop == NULL) || (Gop->Mode == NULL) || (Gop->Mode->Info == NULL)) {
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "GOP: none at this position (%r), the menu will be headless\n", Status));
++  } else {
++    DEBUG ((
++      DEBUG_ERROR,
++      ONYX_PREBOOT_PREFIX "GOP: %ux%u at this position\n",
++      Gop->Mode->Info->HorizontalResolution,
++      Gop->Mode->Info->VerticalResolution
++      ));
++  }
++
+   DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "the disk stack is dispatched, starting the boot manager here\n"));
+ 
+   ConnectBlockDevices ();
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+index ee5fdfa..00641a8 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+@@ -31,6 +31,7 @@
+ 
+ [Protocols]
+   gEfiBlockIoProtocolGuid          ## CONSUMES
++  gEfiGraphicsOutputProtocolGuid   ## CONSUMES
+   gEfiFirmwareVolume2ProtocolGuid  ## CONSUMES
+   gEfiSimpleFileSystemProtocolGuid ## CONSUMES
+   gEfiSimpleTextInProtocolGuid     ## CONSUMES
+diff --git a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc b/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
+index 5c3e8d9..9a0caaa 100644
+--- a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
++++ b/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
+@@ -65,13 +65,6 @@
+   INF MdeModulePkg/Universal/PrintDxe/PrintDxe.inf
+   INF MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
+   INF MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
+-  #
+-  # Last module before the ones the panel goes grey at. Everything the boot manager
+-  # needs is dispatched by now (disk stack, FAT, SimpleFileSystem, the console
+-  # drivers), and BdsEntry is only reached if the whole dispatch finishes - which on
+-  # this board it does not. See the driver header for the two core-source facts.
+-  #
+-  INF onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+   INF MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
+ 
+ !if $(USE_CUSTOM_DISPLAY_DRIVER) == 1
+@@ -88,6 +81,16 @@
+   INF SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
+ !endif
+ 
++  #
++  # Right after whichever display driver installs gEfiGraphicsOutputProtocolGuid and
++  # before GraphicsConsoleDxe, which is deferred on that protocol and takes the
++  # screen over when it dispatches. The menu draws with GOP directly, so this is the
++  # first position where starting it can produce a graphics UI. See the driver
++  # header for the two core-source facts that make a dependency expression useless
++  # here.
++  #
++  INF onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
++
+   INF Binaries/onyx/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf
+   INF Binaries/onyx/QcomPkg/Drivers/ChargerExDxe/ChargerExDxe.inf
+   INF Binaries/onyx/QcomPkg/Drivers/IPCCDxe/IPCCDxe.inf

@@ -130,6 +130,7 @@ The Mu-Silicium side is carried as a series in [patches/uefi](patches/uefi):
 | `0014` | `DeviceBootManagerLib`: the hand-off happens in `DeviceBootManagerAfterConsole()`, before BDS reads a load option, so `PlatformBootManagerUnableToBoot()` is unreachable while the application is present |
 | `0015` | `OnyxBdsFallbackDxe`: dispatched before `Include/DXE.inc` with a PCD-only depex, it stands down when `BdsDxe` installs `BdsArch` and otherwise takes the boot after 30 s - because a deferred module cannot be measured from the panel |
 | `0016` | `OnyxPreBootDxe`: sits in `Include/DXE.inc` directly before `GraphicsConsoleDxe` and starts the application on entry, because `BdsArch` is installed by `BdsDxe`'s driver entry (not when `BdsEntry` runs) and a timer callback cannot fire while a module stalls holding the TPL |
+| `0017` | moves it directly after the display driver (the only GOP producer, `SimpleFbDxe`) and makes it report whether GOP is installed there - the menu draws with GOP, so the earlier position could only be headless |
 
 `0002` and `0003` were withdrawn: their content now lives in `0007`, `0008` and
 `0009`. The remaining series applies cleanly, in order, to a fresh

@@ -9,74 +9,86 @@
     "ffs_guid": "3A7B1C42-9D68-4E51-8C0F-2B6E5D4A91C3",
     "log_prefix": "ONYX-PREBOOT: ",
     "expected_binary_depex": "PUSH(gEfiPcdProtocolGuid) END",
-    "placement": "Include/DXE.inc, directly before MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf",
-    "why_that_position": "Everything the boot manager needs is dispatched by then - the disk stack (DiskIo, Partition, FAT, UFSDxe), SimpleFileSystem, and SimpleTextInOutSerial, PrintDxe, ConPlatformDxe and ConSplitterDxe - and the module that follows is where the panel log stops and the screen goes grey. The position is the design: a protocol dependency of this module's own would make it deferrable, which is the failure mode it exists to work around.",
+    "placement": "Include/DXE.inc, directly after the display-driver build block (SimpleFbDxe on this platform) and before ButtonsDxe; the inner volume order is SimpleFbDxe 64, OnyxPreBootDxe 65, ButtonsDxe 66",
+    "why_that_position": "The menu draws with gEfiGraphicsOutputProtocolGuid directly (UniXNULib/Ui.c takes HandleProtocol on ConsoleOutHandle and then LocateProtocol) and falls back to a text UI only when that fails, and the only module in this build that installs GOP is SimpleFbDxe (Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c calls InstallMultipleProtocolInterfaces with it). 0016 placed this driver directly before GraphicsConsoleDxe, which is earlier in the FDF than SimpleFbDxe, so the application would have started without a graphics console. The position is still the design: any protocol dependency of this module's own would make it deferrable, which is the failure mode it exists to work around.",
     "entry_behaviour": [
+      "log whether gEfiGraphicsOutputProtocolGuid is installed at this position, with its mode",
       "connect every BlockIo controller, then count the filesystems",
       "connect gST->ConsoleInHandle and every SimpleTextIn handle, then count them",
       "find the firmware volume that answers ReadFile() for PcdUniXNUApplicationFile",
       "read that file's PE32 section, LoadImage(TRUE, gImageHandle, NULL, ...), StartImage",
       "on any failure, log why and return EFI_SUCCESS so the dispatch continues"
     ],
-    "module_index_in_inner_fv": 60,
+    "module_index_in_inner_fv": 65,
     "neighbours_in_inner_fv": {
-      "58": "ConPlatformDxe",
-      "59": "ConSplitterDxe",
-      "60": "OnyxPreBootDxe",
-      "61": "GraphicsConsoleDxe"
+      "64": "SimpleFbDxe (installs GOP)",
+      "65": "OnyxPreBootDxe",
+      "66": "ButtonsDxe"
     }
   },
   "artefacts": {
     "fd": {
-      "sha256": "508146aa583ea56e37b8439a1f4c9fa47d3c95c7a1d11108646a9cf4f0de705d",
+      "sha256": "34bf4adf64ac24ecc2d2a801b03c1d4ae4c022ea1124dcb91630bcf096c1a370",
       "bytes": 3145728,
       "shelved_as": "out/onyx-diag-preboot.fd",
       "inner_ffs": 112,
       "preboot_ffs": {
         "bytes": 28758,
-        "sha256": "9c230160a90bac3c0c5cf3a6adef9c448475259134534552a0d750edfa634526",
+        "sha256": "5479123f7a582a1808fd2e412466c3276031cf19a3353416fa6235ecd783290b",
         "dxe_depex_bytes": "02f6f0a3134a26f03ef2e0dec512342f3408",
         "dxe_depex_decoded": "PUSH(gEfiPcdProtocolGuid) END"
       },
-      "log_markers_in_decompressed_inner_fv": 12,
+      "log_markers_in_decompressed_inner_fv": 14,
       "acceptance": "scripts/accept-firmware.py resolves all nine required modules from the inner volume; it says nothing about dispatch or a boot",
       "reproducibility": "The FD is not bit-reproducible (the eight PcdDxe CodeView bytes); this hash binds the artefact that was packed, and the driver's placement, depex and marker count were re-read from this exact build."
     },
     "image": {
       "path": "out/onyx-diag-preboot.img",
       "bytes": 20779008,
-      "sha256": "6b0e451e56fc6510c9f1d2d11394165556084a3bc04e38664781a6367dac7633",
+      "sha256": "ffb147be250c178007280976280722e7faf12626243b8bb8567ea8d3f97dc975",
       "text_offset": 0,
       "text_offset_zeroed_from": 2802843648,
       "kernel_field_bytes": 3993161,
-      "kernel_field_fd_sha256_at_offset_256": "508146aa583ea56e37b8439a1f4c9fa47d3c95c7a1d11108646a9cf4f0de705d",
+      "kernel_field_fd_sha256_at_offset_256": "34bf4adf64ac24ecc2d2a801b03c1d4ae4c022ea1124dcb91630bcf096c1a370",
       "dtb_bytes": 847177
     }
   },
   "predictions": [
     {
-      "observation": "ONYX-PREBOOT lines appear, then the menu",
-      "interpretation": "the dispatch was reaching at least the 60th module all along and BDS was simply never going to run on this board; the application is startable from there. Milestone 1's menu becomes reachable without a boot manager."
+      "observation": "ONYX-PREBOOT lines appear with 'GOP: <w>x<h>' and then the menu",
+      "interpretation": "the dispatch reaches the 65th module, the display driver worked, and the application can draw. Milestone 1's menu becomes reachable without a boot manager."
+    },
+    {
+      "observation": "ONYX-PREBOOT lines appear with 'GOP: none at this position'",
+      "interpretation": "the dispatch reached this module but SimpleFbDxe did not install GOP, so the menu can only be headless. That names the display driver as the fault instead of leaving a grey screen."
     },
     {
       "observation": "ONYX-PREBOOT lines appear and the log names a failed step (no filesystems, no volume carrying the application, LoadImage failed)",
-      "interpretation": "the hand-off point is reachable and the failure is named rather than grey. Each of those three names a different missing piece."
+      "interpretation": "the hand-off point is reachable and the failure is named. Each of those three names a different missing piece."
     },
     {
       "observation": "no ONYX-PREBOOT line at all",
-      "interpretation": "the dispatch never reaches the 60th module, so the stall is earlier than the volume order suggests and this placement cannot work. That is a strictly more informative failure than the grey screen it replaces."
-    },
-    {
-      "observation": "ONYX-PREBOOT tick ... the application starts and returns at once",
-      "interpretation": "the menu declined to run from the dispatch path; its return status is printed. BDS is not adjudicating anything here, so a return means the application itself refused."
+      "interpretation": "the dispatch never reaches the 65th module, so the stall is earlier than the volume order suggests and this placement cannot work. Narrower than 0016's placement on purpose: three more drivers and SimpleFbDxe are in front of it now."
     }
   ],
   "next_attempt_order": {
     "why": "This image replaces the fallback image as the first attempt: 0015 is inert on this board for the two reasons in `why`, so booting it can only produce a reading about a mechanism that cannot fire.",
     "steps": [
-      {"order": 1, "image": "out/onyx-diag-preboot.img", "sha256": "6b0e451e56fc6510c9f1d2d11394165556084a3bc04e38664781a6367dac7633"},
-      {"order": 2, "image": "out/onyx-diag-gates.img", "sha256": "5e0367e58515597f392448012f533b83e0284a1a33df8142618e5ed715c6ad8f"},
-      {"order": 3, "image": "out/onyx-diag-holdpanel.img", "sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0"}
+      {
+        "order": 1,
+        "image": "out/onyx-diag-preboot.img",
+        "sha256": "ffb147be250c178007280976280722e7faf12626243b8bb8567ea8d3f97dc975"
+      },
+      {
+        "order": 2,
+        "image": "out/onyx-diag-gates.img",
+        "sha256": "5e0367e58515597f392448012f533b83e0284a1a33df8142618e5ed715c6ad8f"
+      },
+      {
+        "order": 3,
+        "image": "out/onyx-diag-holdpanel.img",
+        "sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0"
+      }
     ],
     "not_a_step": "No flash, no erase, no partition write. Every attempt is `fastboot boot` on a cold-restarted bootloader, bound to the hash above."
   },
@@ -84,5 +96,6 @@
     "that the application starts or that any menu appears: the predictions above are a pre-registration, not a reading",
     "that dispatch reaches the 60th module on this board",
     "anything about authentication: LoadImage of a file in the firmware volume is whatever the DXE core already enforces, unchanged by this driver"
-  ]
+  ],
+  "supersedes": "This record replaces the 0016 placement (directly before GraphicsConsoleDxe, FD 508146aa / image 6b0e451e), which could only produce a headless menu: the GOP producer sits later in the FDF than that position."
 }

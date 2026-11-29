@@ -51,6 +51,7 @@ SERIES = [
     '0014-onyx-device-boot-manager-handoff.patch',
     '0015-onyx-bds-fallback-dxe.patch',
     '0016-onyx-preboot-app-start.patch',
+    '0017-onyx-preboot-after-gop.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -68,6 +69,7 @@ TARGETS = {
     '0014-onyx-device-boot-manager-handoff.patch': 'M',
     '0015-onyx-bds-fallback-dxe.patch': 'M',
     '0016-onyx-preboot-app-start.patch': 'M',
+    '0017-onyx-preboot-after-gop.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -330,22 +332,44 @@ class PreBootTests(unittest.TestCase):
     def body(self, path):
         return '\n'.join(added_source(self.PATCH, path))
 
-    def test_the_module_sits_directly_before_the_graphics_console(self):
-        text = patch_text(self.PATCH)
+    LATE = '0017-onyx-preboot-after-gop.patch'
+
+    def test_the_module_sits_after_the_driver_that_installs_gop(self):
+        """0017 moved it here: the menu draws with GOP and only SimpleFbDxe makes it.
+
+        The position is the design, so it is read out of the hunk: the INF has to
+        be added after the display-driver `!endif` (SimpleFbDxe in the default
+        branch) and before the next driver, which is what makes a graphics menu
+        possible at all.
+        """
+        text = patch_text(self.LATE)
         block = text.split(f'diff --git a/{self.DXE}', 1)
-        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch {self.DXE}')
+        self.assertEqual(len(block), 2, f'{self.LATE} does not touch {self.DXE}')
         lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
         inf = next(index for index, line in enumerate(lines)
                    if line.startswith('+') and 'OnyxPreBootDxe.inf' in line)
-        self.assertEqual(lines[inf + 1].strip(), 'INF MdeModulePkg/Universal/Console/'
-                         'GraphicsConsoleDxe/GraphicsConsoleDxe.inf',
-                         'the INF must be added directly before GraphicsConsoleDxe: the '
-                         'disk stack, FAT, SimpleFileSystem and the console drivers are all '
-                         'dispatched by then, and the module that follows is the one the '
-                         'panel goes grey at')
-        self.assertTrue(any('ConSplitterDxe' in line for line in lines[:inf]),
-                        'the position has to be after the console stack, not somewhere '
-                        'earlier in the same list')
+        before = '\n'.join(lines[:inf])
+        after = '\n'.join(lines[inf + 1:])
+        self.assertIn('SimpleFbDxe/SimpleFbDxe.inf', before,
+                      'the INF must follow the display driver that installs '
+                      'gEfiGraphicsOutputProtocolGuid, or the application starts '
+                      'without a graphics console')
+        self.assertIn('!endif', before, 'the display driver sits inside a build switch, '
+                                        'so the INF belongs after the block, not inside one branch')
+        self.assertIn('ButtonsDxe/ButtonsDxe.inf', after,
+                      'and it must still come before the rest of the driver list')
+        self.assertNotIn('GraphicsConsoleDxe/GraphicsConsoleDxe.inf\n+',
+                         '\n'.join(lines),
+                         '0017 removed the earlier placement; leaving both would list the '
+                         'module twice')
+
+    def test_the_driver_reports_whether_gop_is_there(self):
+        body = '\n'.join(added_source(self.LATE, self.DRIVER))
+        self.assertIn('&gEfiGraphicsOutputProtocolGuid', body,
+                      'the log has to say whether GOP exists at this position: '
+                      'no GOP and never reaching this module are different failures')
+        self.assertIn('GOP: none at this position', body)
+        self.assertIn('GOP: %ux%u at this position', body)
 
     def test_the_dependency_expression_stays_true(self):
         self.assertIn('[Depex]\n  TRUE', self.body(self.INF))
