@@ -1379,3 +1379,41 @@ progress that is slow, and it does not satisfy milestone 1, which still needs on
 image hash cold-booting into an interactive menu three times with a saved log each
 time. One run against one control is also thin: the comparison now lives in the boot
 record (`--control`) so a later attempt inherits a spread instead of a point.
+
+## Correction recorded 2026-11-29: the featureless frame is the console driver's clear
+
+Four frames (`docs/bringup/panel/hold-1..4.webp`, bound to
+`ladder-20261129T041536Z.json` with their SHA-256) show the dispatch list running
+through `Fat.efi`, `SimpleFbDxe.efi`, `ButtonsDxe.efi` (with its own
+`ButtonDxeTest: keyspress` log line), `ConSplitterDxe.efi` and finally
+`GraphicsConsoleDxe.efi`, and then the fourth frame is a featureless **light blue**
+with no text at all - while the phone stays off USB for the whole observation
+window, so the CPU is still running when that frame appears.
+
+That is not the `PlatformBootManagerUnableToBoot()` path described above. Nothing
+in that path paints before BDS reaches its option loop, and it ends in
+`ResetSystem (EfiResetShutdown)` after a ten-second `Stall`, which would leave the
+phone off rather than absent-but-running. What the frames show is
+`GraphicsConsoleDxe` claiming the framebuffer and clearing it. Two consequences,
+both of which change how every earlier panel reading must be read:
+
+- **A featureless frame is not a reset.** The board was running when the blue frame
+  was already on the screen.
+- **"The log ends on module X" is a reading of where the console was taken away.**
+  `DEBUG` goes through the platform `SerialPortLib`, which draws into the
+  framebuffer buffer it captured before GOP existed; once a GOP consumer owns the
+  screen, nothing `DEBUG` writes can be seen. Earlier rounds used that last line as
+  evidence of where dispatch stopped, and it is not that evidence. The dispatch in
+  these frames reaches module 68 and beyond.
+
+What is still not separated: `DisplayBootGraphic (BG_NO_BOOT_OS)` could also paint
+a graphic later, over the blue. Both would look featureless on a photograph. The
+distinguishing observation is timing - the blue appears at `GraphicsConsoleDxe`,
+minutes before BDS can reach its option loop - and a hold that freezes the panel
+before that module runs, which is what `onyx-dispatch-probe.py hold --after` now
+does. A hold that only prints is useless past that point; the same driver paints
+the whole screen through `GOP` for exactly this reason, and `--no-paint` keeps the
+log when the hold is placed below a module and the console driver never runs.
+
+The practical rule that replaces the old one: to read anything after
+`GraphicsConsoleDxe`, the firmware must either freeze before it or draw with `GOP`.
