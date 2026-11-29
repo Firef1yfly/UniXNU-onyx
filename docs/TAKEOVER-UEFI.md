@@ -1268,3 +1268,42 @@ understated the variation by two orders of magnitude.
 Nothing about the evidence rule changes; it is the reason the rule exists. The
 packed image stays bound to `793be978`, the volume that was written into a file,
 rather than to a rebuild that no longer matches anything on the wire.
+
+## Why the menu's log export is empty, and the two lines that would fix it
+
+Milestone 1 asks for one exported log, and the menu has an exporter for it:
+`AdvancedLogDxe` installs a `gUniXNUMenuPluginProtocolGuid` plugin whose `Run()`
+formats the Advanced Logger buffer into a QR image
+(`QrEncodeData`, `AdvancedLoggerAccessLibGetNextFormattedLine`). On this board
+that buffer is empty, and the reason is a pair of DSC lines that were deliberately
+set one way:
+
+```
+DebugLib|MdePkg/Library/BaseDebugLibSerialPort/BaseDebugLibSerialPort.inf
+AdvancedLoggerHdwPortLib|AdvLoggerPkg/Library/AdvancedLoggerHdwPortLibNull/AdvancedLoggerHdwPortLibNull.inf
+```
+
+`BaseDebugLibSerialPort` writes to the platform `SerialPortLib`, which here is
+`FrameBufferSerialPortLib` - the panel. Nothing appends to the Advanced Logger, so
+the exporter has no lines to show.
+
+The two halves can be switched together, and the source says so:
+`AdvancedLoggerHdwPortLib` forwards to `SerialPortLib`
+(`AdvancedLoggerHdwPortWrite` calls `SerialPortWrite`), so
+
+```
+DebugLib|AdvLoggerPkg/Library/BaseDebugLibAdvancedLogger/BaseDebugLibAdvancedLogger.inf
+AdvancedLoggerHdwPortLib|AdvLoggerPkg/Library/AdvancedLoggerHdwPortLib/AdvancedLoggerHdwPortLib.inf
+```
+
+would keep the panel (the hardware port is the same framebuffer) *and* fill the
+buffer the QR exporter reads. That is not done yet, on purpose: it changes the only
+readable channel this board has, and it cannot be verified without a boot. The
+earlier note in `onyx.dsc` - "routing it into the Advanced Logger RAM buffer
+instead makes the QR exporter the only reader" - describes the *Null* port, not the
+real one, and is corrected here.
+
+`tests/test_handoff_contract.py::DebugChannelTests` now holds the pair together: if
+`DebugLib` is the Advanced Logger the hardware port must be the real one, and if
+the port is real `DebugLib` must be the Advanced Logger. A half-done switch (a log
+nobody can see, or a buffer nobody fills) fails the suite instead of the phone.

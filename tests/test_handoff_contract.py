@@ -83,3 +83,41 @@ class HandoffContractTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+LOG_DSC = Path('Platforms/Xiaomi/onyxPkg/onyx.dsc')
+
+
+class DebugChannelTests(unittest.TestCase):
+    """The debug channel has two halves and they have to be switched together.
+
+    onyx routes DEBUG through the platform SerialPortLib, which draws into the
+    framebuffer - that is the only readable channel before the menu. The Advanced
+    Logger is what makes the buffer the menu QR exporter reads, and it captures
+    only when DebugLib is BaseDebugLibAdvancedLogger *and* the hardware port is
+    the real one (AdvancedLoggerHdwPortLib forwards to SerialPortLib, so the panel
+    keeps working). Pairing the advanced DebugLib with the Null hardware port, or
+    the other way round, produces either a log nobody can see or a buffer nobody
+    fills.
+    """
+
+    def setUp(self):
+        if not (MU / LOG_DSC).is_file():
+            self.skipTest(f'no Mu-Silicium checkout at {MU} (set ONYX_UEFI)')
+
+    def test_the_debug_library_and_the_hardware_port_agree(self):
+        text = (MU / LOG_DSC).read_text(encoding='utf-8', errors='replace')
+        advanced_debug = 'BaseDebugLibAdvancedLogger' in text
+        real_port = 'AdvancedLoggerHdwPortLib|AdvLoggerPkg/Library/AdvancedLoggerHdwPortLib/' in text
+        null_port = 'AdvancedLoggerHdwPortLibNull' in text
+        if advanced_debug:
+            self.assertTrue(
+                real_port and not null_port,
+                'DebugLib is the Advanced Logger but the hardware port is the Null one: the '
+                'buffer fills and the panel goes blank, which is the combination the DSC '
+                'comment warns about')
+        else:
+            self.assertFalse(
+                real_port,
+                'the hardware port is real while DebugLib is not the Advanced Logger: the '
+                'QR buffer stays empty and the menu export has nothing to show')
