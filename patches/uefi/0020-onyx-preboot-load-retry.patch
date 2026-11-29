@@ -1,0 +1,52 @@
+# onyx port 0020: retry the application load without the boot policy
+#
+# Scope: OnyxPreBootDxe.c, the LoadImage call in StartApplication.
+# Why: the hand-off loads the application from a buffer with LoadImage(TRUE, ...),
+#   which asks the DXE core to apply the boot policy for a boot option. Nothing has
+#   adjudicated this boot - BDS never ran - so a refusal from that path says
+#   something about the policy step, not about the image, and losing the whole
+#   attempt to it would be silent. The code now logs the policy refusal and retries
+#   the same buffer with LoadImage(FALSE, ...) before giving up.
+# Why not simply FALSE: if the policy path works, its answer is the one a real boot
+#   option would get, and the log should still show that it was taken. The two
+#   outcomes are different readings, and this patch keeps both.
+# Effect on the artefact: the driver FFS grows by the log strings (32,854 bytes);
+#   the volume keeps 112 inner FFS files and now carries 15 ONYX-PREBOOT markers
+#   because the retry line is one more.
+# Limits: this does not make an unacceptable image acceptable. It separates "the
+#   loader refused the policy step" from "the loader refused the image", which are
+#   different facts to take to the next attempt. Nothing here has run on hardware.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index 03d26af..830555a 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -225,13 +225,26 @@ StartApplication (
+     return EFI_ERROR (Status) ? Status : EFI_NOT_FOUND;
+   }
+ 
++  //
++  // BootPolicy=TRUE asks the DXE core to apply the boot policy for a boot option;
++  // BootPolicy=FALSE loads the same buffer without that step. On this board nothing
++  // has adjudicated the image yet, so a refusal from the policy path is not
++  // evidence that the image is unusable - and the two outcomes are worth
++  // distinguishing in the log rather than losing to a single attempt.
++  //
+   Status = gBS->LoadImage (TRUE, gImageHandle, NULL, Image, ImageSize, &Application);
+-  FreePool (Image);
+   if (EFI_ERROR (Status)) {
+-    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "LoadImage of %g failed: %r\n", File, Status));
+-    return Status;
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "LoadImage (boot policy) of %g failed: %r, retrying without it\n", File, Status));
++    Status = gBS->LoadImage (FALSE, gImageHandle, NULL, Image, ImageSize, &Application);
++    if (EFI_ERROR (Status)) {
++      FreePool (Image);
++      DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "LoadImage of %g failed: %r\n", File, Status));
++      return Status;
++    }
+   }
+ 
++  FreePool (Image);
++
+   DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "starting %g before BDS is reached: %r\n", File, EFI_SUCCESS));
+   Status = gBS->StartImage (Application, NULL, NULL);
+   DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "the boot manager returned: %r\n", Status));

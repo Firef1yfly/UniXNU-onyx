@@ -54,6 +54,7 @@ SERIES = [
     '0017-onyx-preboot-after-gop.patch',
     '0018-onyx-ramdisk-before-preboot.patch',
     '0019-onyx-preboot-after-keypad.patch',
+    '0020-onyx-preboot-load-retry.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -74,6 +75,7 @@ TARGETS = {
     '0017-onyx-preboot-after-gop.patch': 'M',
     '0018-onyx-ramdisk-before-preboot.patch': 'M',
     '0019-onyx-preboot-after-keypad.patch': 'M',
+    '0020-onyx-preboot-load-retry.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -495,6 +497,61 @@ class KeypadBeforeBootTests(unittest.TestCase):
         self.assertNotIn('-  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf', body,
                          'the payload ramdisk must stay in front of both: 0018 decided that '
                          'and 0019 only moves the boot module')
+
+
+class LoadRetryTests(unittest.TestCase):
+    """0020 separates a refused boot policy from a refused image.
+
+    Nothing has adjudicated this boot - BDS never ran - so LoadImage(TRUE, ...)
+    failing would say something about the policy step and nothing about the buffer.
+    Losing the attempt to that difference is what this patch prevents, and the log
+    has to carry both outcomes. The assertions read the whole hunk, context lines
+    included, because the line that changed is the error branch around an unchanged
+    LoadImage call.
+    """
+
+    PATCH = '0020-onyx-preboot-load-retry.patch'
+    DRIVER = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c'
+
+    def hunk(self):
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.DRIVER}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch the driver')
+        body = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        # Keep the +/-/space marker: these assertions are about which side of the
+        # diff a line is on, not just about the text.
+        return [line for line in body
+                if line[:1] in (' ', '+', '-') and not line.startswith(('---', '+++'))]
+
+    def test_the_buffer_is_retried_without_the_boot_policy(self):
+        lines = self.hunk()
+        body = '\n'.join(lines)
+        self.assertIn('LoadImage (TRUE', body)
+        self.assertIn('LoadImage (FALSE', body)
+        self.assertLess(body.index('LoadImage (TRUE'), body.index('LoadImage (FALSE'),
+                        'the retry has to come after the policy attempt')
+        self.assertTrue(any(line.startswith('+') or line.startswith(' ') and 'retrying' in line
+                            for line in lines), 'the panel log has to say which attempt was refused')
+        self.assertTrue(any('retrying without it' in line for line in lines))
+
+    def test_the_image_buffer_is_freed_on_both_paths(self):
+        """The retry must not turn one free into zero or two.
+
+        `FreePool (Image);` moves: it used to sit directly under LoadImage and now
+        sits after both attempts, plus the give-up branch needs its own. The diff
+        removes one and adds two, so the file ends with a free on each path - which
+        is the point: a missing one leaks the PE32 copy and a third would double-free.
+        """
+        hunk = self.hunk()
+        added = [line for line in hunk if line.startswith('+') and 'FreePool (Image);' in line]
+        removed = [line for line in hunk if line.startswith('-') and 'FreePool (Image);' in line]
+        self.assertEqual(len(removed), 1, 'the original free is removed')
+        self.assertEqual(len(added), 2, 'one for the give-up branch, one after a successful load')
+
+    def test_a_failed_load_still_returns_instead_of_halting(self):
+        body = '\n'.join(self.hunk())
+        self.assertNotIn('CpuDeadLoop', body)
+        self.assertIn('return Status;', body)
 
 
 class UefiSeriesTests(unittest.TestCase):

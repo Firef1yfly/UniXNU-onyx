@@ -1337,3 +1337,22 @@ established it.
   `b78c33a5ca7d321a878f66558fe2e328108c43e961ba70ca77491deb05437cf0`.
 - The cost, stated in the patch header: one more module of dispatch progress is
   required, so a stop at or before `ButtonsDxe` now yields nothing at all.
+
+### The load is tried twice, and the log says which one refused
+
+The hand-off loads the application's `PE32` buffer with `LoadImage(TRUE, ...)`,
+which asks the DXE core to apply the boot policy for a boot option. Nothing has
+adjudicated this boot - BDS never ran - so a refusal from that step says something
+about the policy path and nothing about the image. Losing an attempt to that
+difference would be silent, so `0020` logs the refusal and retries the same buffer
+with `LoadImage(FALSE, ...)`; a policy load that succeeds still reports that it was
+taken, so the two outcomes stay distinguishable in the panel log.
+
+- FD `19e7be641854c69a320cb6e216003ae4c498180dadef1e5e062c78af3d9f2283`,
+  3,145,728 bytes, shelved as `out/onyx-diag-preboot.fd`; 112 inner FFS, 15
+  `ONYX-PREBOOT` markers, driver FFS 32,854 bytes.
+- Image `out/onyx-diag-preboot.img`, 20,779,008 bytes, SHA-256
+  `08fb5f9e947857ee384f8d177acd1989c2bcafa7c39cf6b087a53eb455df3c72`.
+- The free of the `PE32` copy moves rather than multiplies: one on the give-up
+  branch, one after a successful load, and `LoadRetryTests` checks the diff for
+  exactly that instead of counting occurrences in the file.

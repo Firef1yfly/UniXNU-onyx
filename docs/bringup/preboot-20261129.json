@@ -16,7 +16,7 @@
       "connect every BlockIo controller, then count the filesystems",
       "connect gST->ConsoleInHandle and every SimpleTextIn handle, then count them",
       "find the firmware volume that answers ReadFile() for PcdUniXNUApplicationFile",
-      "read that file's PE32 section, LoadImage(TRUE, gImageHandle, NULL, ...), StartImage",
+      "read that file's PE32 section, LoadImage(TRUE, ...) and retry LoadImage(FALSE, ...) if the policy step refuses, then StartImage",
       "on any failure, log why and return EFI_SUCCESS so the dispatch continues"
     ],
     "module_index_in_inner_fv": 67,
@@ -30,28 +30,28 @@
   },
   "artefacts": {
     "fd": {
-      "sha256": "37383e5dc839b4cc6704ff647f8ec4bef18f8cf35fc01f9dcbc9bcd05cec129c",
+      "sha256": "19e7be641854c69a320cb6e216003ae4c498180dadef1e5e062c78af3d9f2283",
       "bytes": 3145728,
       "shelved_as": "out/onyx-diag-preboot.fd",
       "inner_ffs": 112,
       "preboot_ffs": {
-        "bytes": 28758,
-        "sha256": "5479123f7a582a1808fd2e412466c3276031cf19a3353416fa6235ecd783290b",
+        "bytes": 32854,
+        "sha256": "ed558d9f1c4ec2434678b7aaaf06739bca2970b1c0622e77858851ca0c738637",
         "dxe_depex_bytes": "02f6f0a3134a26f03ef2e0dec512342f3408",
         "dxe_depex_decoded": "PUSH(gEfiPcdProtocolGuid) END"
       },
-      "log_markers_in_decompressed_inner_fv": 14,
+      "log_markers_in_decompressed_inner_fv": 15,
       "acceptance": "scripts/accept-firmware.py resolves all nine required modules from the inner volume; it says nothing about dispatch or a boot",
       "reproducibility": "Not bit-reproducible, and per module rather than per volume: a full rebuild of the same tree differs in about 8 bytes inside every module's 16-byte RSDS CodeView signature. Measured on 2026-11-29 between this hand build and the official `unixnu firmware --uefi <checkout>` build of the identical tree: 400 differing bytes across 50 modules, the same 112 inner FFS files, the same order and the same 14 ONYX-PREBOOT markers, and no shared hash (793be978 here, 14785e10 there). This hash binds the artefact that was packed; the module contents are what is reproducible, not the bytes."
     },
     "image": {
       "path": "out/onyx-diag-preboot.img",
       "bytes": 20779008,
-      "sha256": "b78c33a5ca7d321a878f66558fe2e328108c43e961ba70ca77491deb05437cf0",
+      "sha256": "08fb5f9e947857ee384f8d177acd1989c2bcafa7c39cf6b087a53eb455df3c72",
       "text_offset": 0,
       "text_offset_zeroed_from": 2802843648,
       "kernel_field_bytes": 3993161,
-      "kernel_field_fd_sha256_at_offset_256": "37383e5dc839b4cc6704ff647f8ec4bef18f8cf35fc01f9dcbc9bcd05cec129c",
+      "kernel_field_fd_sha256_at_offset_256": "19e7be641854c69a320cb6e216003ae4c498180dadef1e5e062c78af3d9f2283",
       "dtb_bytes": 847177
     }
   },
@@ -59,6 +59,10 @@
     {
       "observation": "ONYX-PREBOOT lines appear with 'GOP: <w>x<h>' and then the menu",
       "interpretation": "the dispatch reaches the 65th module, the display driver worked, and the application can draw. Milestone 1's menu becomes reachable without a boot manager."
+    },
+    {
+      "observation": "ONYX-PREBOOT reports 'LoadImage (boot policy) ... failed ... retrying without it' and the second attempt starts the menu",
+      "interpretation": "the image is loadable and the boot-policy step was what refused it; without the retry this boot would have looked like a hand-off that never started anything"
     },
     {
       "observation": "ONYX-PREBOOT lines with 'filesystems after connect: 0' followed by a menu without its payload",
@@ -83,7 +87,7 @@
       {
         "order": 1,
         "image": "out/onyx-diag-preboot.img",
-        "sha256": "b78c33a5ca7d321a878f66558fe2e328108c43e961ba70ca77491deb05437cf0"
+        "sha256": "08fb5f9e947857ee384f8d177acd1989c2bcafa7c39cf6b087a53eb455df3c72"
       },
       {
         "order": 2,
