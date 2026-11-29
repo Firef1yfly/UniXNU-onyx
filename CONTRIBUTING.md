@@ -73,6 +73,18 @@ The record check needs a UniXNU checkout (set `UNIXNU_HOME`). Running it with
 `--base origin/main` is not optional: without a base it only checks structure and
 reports success on a change that CI will reject.
 
+Run it **again after committing and before pushing**, or the range is empty and the
+check has nothing to look at:
+
+```sh
+git commit ...
+UNIXNU_HOME=... python3 ../UniXNU/scripts/porting-record.py check --device . --base origin/main
+```
+
+Opening the pull request before that second run is how this repository has twice
+pushed a change that tripped `update <area> findings or evidence with this change`
+on `main`.
+
 ## The protection itself, reproducibly
 
 `main` is protected through the GitHub API, not by a file in the checkout. This
