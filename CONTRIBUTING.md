@@ -50,6 +50,47 @@ The record check needs a UniXNU checkout (set `UNIXNU_HOME`). Running it with
 `--base origin/main` is not optional: without a base it only checks structure and
 reports success on a change that CI will reject.
 
+## The protection itself, reproducibly
+
+`main` is protected through the GitHub API, not by a file in the checkout. This
+is the setting in force, and re-running the command is how it is restored:
+
+```sh
+cat > /tmp/protection.json <<'JSON'
+{
+  "required_status_checks": {"strict": true, "contexts": ["porting-record / Porting record"]},
+  "enforce_admins": false,
+  "required_pull_request_reviews": {
+    "dismiss_stale_reviews": true,
+    "require_code_owner_reviews": false,
+    "required_approving_review_count": 1,
+    "require_last_push_approval": false
+  },
+  "restrictions": null,
+  "required_linear_history": false,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_conversation_resolution": true
+}
+JSON
+gh api -X PUT repos/Firef1yfly/UniXNU-onyx/branches/main/protection --input /tmp/protection.json
+gh api repos/Firef1yfly/UniXNU-onyx/branches/main/protection   # read it back
+```
+
+`strict: true` means a pull request has to be rebased or re-merged onto current
+`main` before it can merge, so the check that passed is the check that applies.
+`enforce_admins: false` is deliberate: the owner keeps the bypass for an
+in-progress bring-up round, which is also how the maintainer's own commits land.
+Everyone else needs the pull request.
+
+To give someone write access, add them as a collaborator first — with protection
+in place, `write` no longer means "can push to main", it means "can open a pull
+request":
+
+```sh
+gh api -X PUT repos/Firef1yfly/UniXNU-onyx/collaborators/<their-github-user> -f permission=push
+```
+
 ## The owned-path rule
 
 `porting.toml` assigns every meaningful path to one or more areas. A change under
