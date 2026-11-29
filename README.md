@@ -159,6 +159,13 @@ the predicted times written down before the boot
 ([docs/bringup/dispatch-window-20261129.json](docs/bringup/dispatch-window-20261129.json),
 procedure in [docs/bringup/ladder.md](docs/bringup/ladder.md)).
 
+Before that, `BdsDxe` is the question that has to be answered first: it is a
+*deferred* module, so no marker placed by position can say whether it ran.
+`scripts/onyx-dispatch-probe.py gates` places markers whose dependency is the
+protocol itself - including `gEfiBdsArchProtocolGuid`, which only BdsDxe installs -
+and one stopwatch reading names the set that ran
+([docs/bringup/dispatch-gates-20261129.json](docs/bringup/dispatch-gates-20261129.json)).
+
 The first milestone is complete when the same image hash cold-boots to an
 interactive menu three consecutive times with a log saved for each run.
 

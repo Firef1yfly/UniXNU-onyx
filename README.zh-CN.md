@@ -136,6 +136,11 @@ Mu-Silicium 侧的改动以补丁序列形式维护在 [patches/uefi](patches/ue
 之前就已写死（[docs/bringup/dispatch-window-20261129.json](docs/bringup/dispatch-window-20261129.json)，
 操作步骤见 [docs/bringup/ladder.md](docs/bringup/ladder.md)）。
 
+在此之前要先回答 `BdsDxe` 是否派发过：它是**延迟**模块，按位置插标记根本采不到它。
+`scripts/onyx-dispatch-probe.py gates` 放的是「依赖就是那个协议」的标记——包括只有 BdsDxe
+自己安装的 `gEfiBdsArchProtocolGuid`——一次秒表读数就能说出到底哪几个跑过
+（[docs/bringup/dispatch-gates-20261129.json](docs/bringup/dispatch-gates-20261129.json)）。
+
 第一个里程碑的完成标准：同一镜像哈希连续三次冷启动进入可交互菜单，且每次都保存了
 日志。
 
