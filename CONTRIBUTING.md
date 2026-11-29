@@ -124,6 +124,24 @@ Two habits that save a rejected push:
 - re-read `porting.toml` after editing it: a long findings string with an
   unescaped `"` in it is invalid TOML and the checker will say so.
 
+## Before you open the pull request
+
+```sh
+python3 scripts/check-fork-handoff.py --base origin/main --run-tests --json handoff.json
+```
+
+That one script fails on everything the maintainer would otherwise have to catch
+by hand: a branch that does not extend `origin/main`, uncommitted work, a
+rewritten patch in `patches/uefi/`, a new patch that fills a gap in the
+numbering, a bring-up record with no SHA-256 in it, a red host suite. It prints a
+`## Handoff` block to paste into the pull request, and it is the same check the
+maintainer runs before merging.
+
+If you are an agent working in a fork, [AGENTS.md](AGENTS.md) ("Working in a
+fork") states the same rules as a protocol - rebase first, one idea per commit,
+append-only patch series, findings in the same commit, hash-bound records, and no
+platform seed in the commits.
+
 ## Commits
 
 - Imperative subject line, one idea per commit, body explains why the change is

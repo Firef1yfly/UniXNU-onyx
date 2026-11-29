@@ -56,6 +56,48 @@ Follow [publication](https://unixnu.com/porting/device-repository#publish), add
 the `unixnu` GitHub topic, and update the device revision in UniXNU's
 `devices.toml`. Keep this README concise.
 
+## Working in a fork (agent protocol)
+
+Forking is allowed and expected; the upstream body is not writable. If you are an
+agent advancing this port in a fork, the work has to be shaped so that it can be
+merged here without a second round of repair. That means five things, and none of
+them is optional:
+
+1. **Stay on top of upstream.** `git fetch upstream && git rebase upstream/main`
+   before the first commit and again before you offer the branch. A branch cut
+   from last week's `main` reviews as a different tree than the one that merges.
+2. **One idea per commit**, imperative subject, body says why the change is true.
+   Never amend or rebase commits that are already on somebody else's branch.
+3. **Keep the UEFI patch series append-only.** A change to firmware behaviour goes
+   into a new `patches/uefi/NNNN-*.patch` with the next free number. Rewriting an
+   existing patch moves work that other people built on; the checker refuses it.
+4. **Update the porting record in the same commit** as the change: the areas that
+   own the paths you touched. `tests/**` is owned by three areas at once.
+5. **Bind every device claim to an artefact.** A bring-up record under
+   `docs/bringup/` carries `schema_version: 1` and the SHA-256 of the FD and image
+   that were on the wire. If you could not run the device, say so and leave
+   `measured` empty; an unmeasured record is useful, an invented one is not.
+
+Then run the handoff check, which is the same script the maintainer runs:
+
+```sh
+python3 scripts/check-fork-handoff.py --base origin/main --run-tests --json handoff.json
+```
+
+It fails on the five things above and on a dirty worktree, and it prints a
+`## Handoff` block - base, areas touched, new patches, records with their hashes,
+and what was *not* checked. Paste that block into the pull request body. It is
+written to be read by the person merging, and it is the difference between "a
+branch that looks done" and "a branch I can verify".
+
+The record check needs a UniXNU checkout (`UNIXNU_HOME`); without one the script
+reports a skip. Skips are not passes, and the pull request may not be merged on a
+skipped check.
+
+Do not put the platform seed (`UNIXNU_UNIQUE_CHIP_ID`) anywhere in the fork's
+commits. Build images in your own fork with your own secret; the upstream
+`package.yml` is owner-only for that reason.
+
 ## Porting record
 
 Read the device's `porting.toml` and the

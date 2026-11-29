@@ -25,6 +25,13 @@
 - [ ] If it does: no partition is written — `fastboot boot` only — and every
       observation is bound to the SHA-256 of the image that produced it
 
+## Handoff
+
+<!-- Paste the block that
+     python3 scripts/check-fork-handoff.py --base origin/main --run-tests --json handoff.json
+     prints: base, areas touched, new patches, records with their hashes, and what
+     was not checked. If a check was skipped, say why - skips are not passes. -->
+
 ## Artefacts
 
 <!-- FD and image SHA-256 values this change produced, or "none". State what the
