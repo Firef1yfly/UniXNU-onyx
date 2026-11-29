@@ -151,6 +151,36 @@ deletes the generated drivers. Run `scripts/check-firmware-inputs.py` before
 because the probe tree is not the reviewed one. The probe image therefore belongs
 to its own hash and to no milestone claim.
 
+### When position cannot answer the question
+
+`BdsDxe` is a deferred module - its binary dependency is `gEfiPcdProtocolGuid AND`
+the three HII protocols `AND gEdkiiVariablePolicyProtocolGuid` - so dispatch walks
+past it and runs it later, or never. No placement of a dependent marker can say
+whether it was reached. `gates` places markers whose *dependency is the protocol*,
+which makes them run exactly when that protocol is published, wherever they sit in
+the volume:
+
+```sh
+python3 scripts/onyx-dispatch-probe.py --mu ../Mu-Silicium gates
+python3 scripts/onyx-dispatch-probe.py --mu ../Mu-Silicium decode --seconds 81
+```
+
+| gate | dependency | what a stall from it proves |
+| --- | --- | --- |
+| `pcd` (4 s) | `gEfiPcdProtocolGuid` | the gating itself works; `PcdDxe` is early, so silence here is a broken build |
+| `hii` (8 s) | `gEfiHiiDatabaseProtocolGuid` | `HiiDatabaseDxe` ran and published the three HII protocols |
+| `variablepolicy` (16 s) | `gEdkiiVariablePolicyProtocolGuid` | `VariableRuntimeDxe` ran |
+| `bdsarch` (32 s) | `gEfiBdsArchProtocolGuid` | `BdsDxe` dispatched and `BdsEntry` started - it installs that protocol itself |
+
+The stalls are binary weights, so the total identifies the *set* of gates that ran,
+not merely how many: this decode assumes no dispatch order at all. An anchor with
+the early dependency (the implicit `gEfiPcdProtocolGuid`) still runs first, so a
+reading at the baseline means the build did not execute, not that every gate is
+silent. Build-side verification is the same discipline as everywhere else: the
+dependency of each generated driver is decoded back out of the `DXE_DEPEX`
+section of the FFS inside the compressed inner volume, never read off the INF -
+the generated INF prints an arch-protocol clause that the binary drops.
+
 One limit is built into the decode: the count of markers that ran is exact, but
 mapping it to a module assumes the ready queue follows the volume order. That
 holds for the `TRUE`-dependency modules the window is made of; it does not hold

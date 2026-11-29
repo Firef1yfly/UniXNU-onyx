@@ -296,5 +296,123 @@ class DecodeTests(unittest.TestCase):
         self.assertTrue(result["within_tolerance"])
 
 
+class GateTests(unittest.TestCase):
+    """The dependency-gated markers: no marker position decides anything here."""
+
+    def setUp(self):
+        self.tree = Tree()
+        self.original = self.tree.dxe_inc()
+        self.manifest = PROBE.apply_gates(self.tree.root)
+
+    def tearDown(self):
+        PROBE.revert(self.tree.root)
+        self.tree.close()
+
+    def test_every_gate_is_its_own_dependency_gated_driver(self):
+        expected = {gate["depex"] for gate in PROBE.GATES}
+        self.assertEqual({marker["depex"] for marker in self.manifest["markers"]},
+                         expected)
+        for marker in self.manifest["markers"]:
+            inf = (self.tree.root / PROBE.DRIVERS / marker["driver"]
+                   / f"{marker['driver']}.inf").read_text()
+            self.assertEqual(inf.split("[Depex]")[1].strip(), marker["depex"])
+
+    def test_a_gate_driver_name_matches_its_file_then(self):
+        gate = next(marker for marker in self.manifest["markers"]
+                    if marker["gate"] == "bdsarch")
+        inf = (self.tree.root / PROBE.DRIVERS / gate["driver"]
+               / f"{gate['driver']}.inf").read_text()
+        self.assertIn(f"BASE_NAME                      = {gate['driver']}", inf)
+        self.assertIn(f"{gate['driver']}.c", inf)
+
+    def test_the_bdsarch_gate_is_the_one_that_answers_whether_bds_ran(self):
+        gate = next(marker for marker in self.manifest["markers"]
+                    if marker["gate"] == "bdsarch")
+        self.assertEqual(gate["depex"], "gEfiBdsArchProtocolGuid")
+
+    def test_the_anchor_stays_true_dependency(self):
+        anchor_inf = (self.tree.root / PROBE.DRIVERS
+                      / self.manifest["anchor"]["driver"]
+                      / f"{self.manifest['anchor']['driver']}.inf").read_text()
+        self.assertEqual(anchor_inf.split("[Depex]")[1].strip(), "TRUE")
+
+    def test_the_gate_drivers_go_in_front_of_the_anchor(self):
+        lines = self.tree.dxe_inc().splitlines()
+        anchor = lines.index(
+            f"  INF onyxPkg/Drivers/{self.manifest['anchor']['driver']}"
+            f"/{self.manifest['anchor']['driver']}.inf")
+        for marker in self.manifest["markers"]:
+            position = lines.index(
+                f"  INF onyxPkg/Drivers/{marker['driver']}/{marker['driver']}.inf")
+            self.assertLess(anchor, position)
+
+    def test_the_stalls_are_binary_weights_so_a_subset_is_identifiable(self):
+        weights = sorted(marker["stall_ms"] for marker in self.manifest["markers"])
+        halves = [weight // 2 for weight in weights]
+        for index, weight in enumerate(weights):
+            self.assertEqual(weight, 2 ** (index + 2) * 1000 // 1000 * 1000,
+                             "each weight must be twice the previous one")
+            self.assertLess(sum(halves[:index]), weight,
+                            "a weight must exceed the sum of every smaller one")
+        totals = set()
+        for mask in range(1 << len(weights)):
+            totals.add(sum(weight for bit, weight in enumerate(weights)
+                           if mask >> bit & 1))
+        self.assertEqual(len(totals), 1 << len(weights),
+                         "every subset must have its own total")
+
+
+class GateDecodeTests(unittest.TestCase):
+    def setUp(self):
+        self.tree = Tree()
+        self.manifest = PROBE.apply_gates(self.tree.root)
+        self.base = (self.manifest["baseline_seconds"]
+                     + self.manifest["anchor_stall_ms"] / 1000.0)
+        self.weights = {marker["gate"]: marker["stall_ms"] / 1000.0
+                        for marker in self.manifest["markers"]}
+
+    def tearDown(self):
+        PROBE.revert(self.tree.root)
+        self.tree.close()
+
+    def read(self, ran):
+        return PROBE.decode(self.manifest,
+                            self.base + sum(self.weights[gate] for gate in ran))
+
+    def test_an_anchor_alone_says_no_gate_ran(self):
+        result = self.read([])
+        self.assertEqual(result["gates_that_ran"], [])
+        self.assertEqual(result["gates_that_did_not_run"],
+                         sorted(self.weights))
+        self.assertTrue(result["within_tolerance"])
+
+    def test_the_bdsarch_gate_is_the_positive_answer(self):
+        result = self.read(["pcd", "hii", "variablepolicy", "bdsarch"])
+        self.assertIn("bdsarch", result["gates_that_ran"])
+        self.assertIn("dispatched", result["verdict"])
+
+    def test_a_silent_bdsarch_gate_names_the_missing_producer(self):
+        result = self.read(["pcd", "hii"])
+        self.assertEqual(result["gates_that_did_not_run"],
+                         ["bdsarch", "variablepolicy"])
+        self.assertIn("never dispatched", result["verdict"])
+
+    def test_every_subset_decodes_to_itself(self):
+        gates = sorted(self.weights)
+        for mask in range(1 << len(gates)):
+            ran = [gate for bit, gate in enumerate(gates) if mask >> bit & 1]
+            result = self.read(ran)
+            self.assertEqual(result["gates_that_ran"], sorted(ran), f"mask {mask}")
+
+    def test_a_reading_below_the_anchor_is_refused(self):
+        with self.assertRaises(PROBE.ProbeError):
+            PROBE.decode(self.manifest,
+                         self.manifest["baseline_seconds"] + 1.0)
+
+    def test_the_gates_mode_is_chosen_by_the_manifest(self):
+        self.assertEqual(self.manifest["mode"], "gates")
+        self.assertEqual(self.read([])["mode"], "gates")
+
+
 if __name__ == "__main__":
     unittest.main()

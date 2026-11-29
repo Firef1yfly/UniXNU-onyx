@@ -913,6 +913,31 @@ gated markers stayed silent. That is one boot with a distinguishable answer,
 where the window bisect needs several and, because of the deferral, cannot answer
 at all.
 
+That probe is built and bound, and has not been booted.
+`scripts/onyx-dispatch-probe.py gates` places four dependency-gated drivers with
+binary-weighted stalls (4, 8, 16 and 32 s) plus the anchor, so one stopwatch
+reading names the whole set of gates that ran without assuming any order:
+
+- FD `773d7e2541326d941a6b2d300dced1d23918ac59796d264b99417dd2124afc9b`,
+  3,145,728 bytes, 115 inner FFS files and 5 `ONYX-PROBE` markers, shelved as
+  `out/onyx-diag-gates.fd`; it passes `scripts/accept-firmware.py`.
+- Each gateway dependency was decoded back out of the `DXE_DEPEX` section of its
+  FFS inside the compressed inner volume, not read off the INF:
+  `gEfiBdsArchProtocolGuid`, `gEfiHiiDatabaseProtocolGuid` and
+  `gEdkiiVariablePolicyProtocolGuid`, each alongside the implicit
+  `gEfiPcdProtocolGuid` that the build adds to any module using dynamic PCDs.
+  The arch-protocol clause printed in the generated INF is dropped from the
+  binary, exactly as it is for `BdsDxe`.
+- Image `out/onyx-diag-gates.img`, 20,779,008 bytes, SHA-256
+  `5e0367e58515597f392448012f533b83e0284a1a33df8142618e5ed715c6ad8f`, with its
+  kernel field re-hashing to that FD at shim offset 256.
+- `docs/bringup/dispatch-gates-20261129.json` pre-registers all sixteen possible
+  readings, 49 s to 109 s, with the verdict each implies. The BdsArch gate is the
+  one that decides the question: a stall from it means `BdsEntry` started and the
+  failure is inside BDS or the hand-off, and its silence with the other three
+  gates talking means `BdsDxe` never dispatched and the missing publisher is
+  named.
+
 ### Rebound artefacts
 
 FD `68480dadce7a3370aae899fc106b90a144c48026808909de1b50dfe75d1fd3ee`

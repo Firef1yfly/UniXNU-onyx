@@ -69,6 +69,26 @@ STALL_MS = 5000
 BASELINE_SECONDS = 44.0   # the accepted pack, measured three times on 2026-11-29.
 TOLERANCE_SECONDS = 2.0
 
+#: The deferred-module gates. `docs/TAKEOVER-UEFI.md` ("Two facts that correct
+#: the window reading") records that a module whose dependency is unmet is
+#: skipped and dispatched later, or never, so a marker placed by position cannot
+#: sample it. These four do not depend on position at all: each one is a driver
+#: whose dependency *is* the protocol of interest, so it runs exactly when that
+#: protocol is installed. The stalls are binary weights, which makes every subset
+#: of "which gates ran" a distinct total - one reading identifies the set, not a
+#: count, and the answer does not assume any dispatch order.
+GATES = (
+    {'id': 'pcd', 'depex': 'gEfiPcdProtocolGuid', 'stall_ms': 4000,
+     'proves': 'the gate mechanism itself: PcdDxe publishes this long before BDS, '
+               'so a silent Pcd gate means the gating is broken, not the firmware'},
+    {'id': 'hii', 'depex': 'gEfiHiiDatabaseProtocolGuid', 'stall_ms': 8000,
+     'proves': 'HiiDatabaseDxe ran; it publishes the three HII protocols BdsDxe waits on'},
+    {'id': 'variablepolicy', 'depex': 'gEdkiiVariablePolicyProtocolGuid', 'stall_ms': 16000,
+     'proves': 'VariableRuntimeDxe ran; it publishes the variable protocols and Variable Policy'},
+    {'id': 'bdsarch', 'depex': 'gEfiBdsArchProtocolGuid', 'stall_ms': 32000,
+     'proves': 'BdsDxe dispatched and BdsEntry started: it installs this protocol itself'},
+)
+
 DRIVER_TEMPLATE = '''/** @file
   Onyx dispatch probe @INDEX@ of the stop window.
 
@@ -90,7 +110,7 @@ EFIAPI
 {
   DEBUG ((
     DEBUG_ERROR,
-    "ONYX-PROBE: marker @INDEX@, stall @STALL_MS@ ms before @MODULE@\\n"
+    "ONYX-PROBE: marker @INDEX@, stall @STALL_MS@ ms @WHY@\\n"
     ));
   gBS->Stall (@STALL_US@U);
   return EFI_SUCCESS;
@@ -113,6 +133,7 @@ INF_TEMPLATE = '''## @file
 
 [Packages]
   MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
 
 [LibraryClasses]
   UefiDriverEntryPoint
@@ -120,7 +141,7 @@ INF_TEMPLATE = '''## @file
   DebugLib
 
 [Depex]
-  TRUE
+  @DEPEX@
 '''
 
 
@@ -209,12 +230,19 @@ def plan(mu: Path, window: tuple[int, int]) -> dict:
     return {'markers': markers, 'modules': modules, 'anchor': anchor}
 
 
-def _inf_text(index: int, module: str, stall_ms: int) -> tuple[str, str]:
-    """The generated driver pair, with no format machinery touching the C."""
-    name = f'OnyxProbeDxe{index:02d}'
-    values = {'@INDEX@': f'{index:02d}', '@NAME@': name,
-              '@MODULE@': module, '@STALL_MS@': str(stall_ms),
-              '@STALL_US@': str(stall_ms * 1000), '@GUID@': _guid(name)}
+def _inf_text(name: str, index: int, why: str, stall_ms: int,
+              depex: str = 'TRUE') -> tuple[str, str]:
+    """The generated driver pair, with no format machinery touching the C.
+
+    `depex` is a single GUID name for a gate marker and `TRUE` for the positional
+    candles. `why` is the whole phrase the panel line carries: a window marker
+    says which module it sits above, a gate marker names its dependency, because
+    for a gate the dependency and not the place decides when it runs.
+    """
+    values = {'@INDEX@': f'{index:02d}', '@NAME@': name, '@WHY@': why,
+              '@STALL_MS@': str(stall_ms),
+              '@STALL_US@': str(stall_ms * 1000), '@GUID@': _guid(name),
+              '@DEPEX@': depex}
     source, inf = DRIVER_TEMPLATE, INF_TEMPLATE
     for placeholder, value in values.items():
         source = source.replace(placeholder, value)
@@ -245,7 +273,8 @@ def apply(mu: Path, window: tuple[int, int], stall_ms: int = STALL_MS,
     for marker in planned['markers']:
         target = mu / DRIVERS / marker['driver']
         target.mkdir(parents=True)
-        source, inf = _inf_text(marker['index'], marker['module'], stall_ms)
+        source, inf = _inf_text(marker['driver'], marker['index'],
+                                f"before {marker['module']}", stall_ms)
         (target / f"{marker['driver']}.c").write_text(source)
         (target / f"{marker['driver']}.inf").write_text(inf)
         drivers.append({**marker, 'stall_ms': stall_ms})
@@ -253,8 +282,10 @@ def apply(mu: Path, window: tuple[int, int], stall_ms: int = STALL_MS,
     if anchor and planned['anchor']:
         target = mu / DRIVERS / planned['anchor']['driver']
         target.mkdir(parents=True)
-        source, inf = _inf_text(planned['anchor']['index'],
-                                planned['anchor']['module'], anchor_stall_ms)
+        source, inf = _inf_text(planned['anchor']['driver'],
+                                planned['anchor']['index'],
+                                f"before {planned['anchor']['module']}",
+                                anchor_stall_ms)
         (target / f"{planned['anchor']['driver']}.c").write_text(source)
         (target / f"{planned['anchor']['driver']}.inf").write_text(inf)
 
@@ -290,6 +321,89 @@ def apply(mu: Path, window: tuple[int, int], stall_ms: int = STALL_MS,
         'anchor': planned['anchor'] if anchor else None,
         'markers': planned['markers'],
         'modules': {str(k): v for k, v in planned['modules'].items()},
+        'baseline_seconds': BASELINE_SECONDS,
+        'tolerance_seconds': TOLERANCE_SECONDS,
+    }
+    (state / MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n')
+    return manifest
+
+
+def gate_numbers() -> list[tuple[int, dict]]:
+    """(driver number, gate) in stall order, so the panel indices read upwards."""
+    return [(index, gate) for index, gate
+            in enumerate(sorted(GATES, key=lambda gate: gate['stall_ms']), start=1)]
+
+
+def apply_gates(mu: Path, anchor_stall_ms: int = ANCHOR_STALL_MS) -> dict:
+    """Place the anchor plus one dependency-gated marker per gate.
+
+    Placement is deliberately trivial - every gate marker goes at the top of the
+    dispatch list, right after the anchor - because a gated driver's position does
+    not decide when it runs, only whether it ever does.
+    """
+    mu = _resolved(mu)
+    if _state(mu).exists():
+        raise ProbeError(f'{mu / STATE_DIR} exists; run revert first')
+    planned = plan(mu, (ANCHOR_INDEX, ANCHOR_INDEX))
+    if not planned['anchor']:
+        raise ProbeError(f'{mu / DXE_INC}: no module at position {ANCHOR_INDEX}')
+
+    state = _state(mu)
+    state.mkdir()
+    _save(mu, DXE_INC)
+    _save(mu, DSC)
+
+    drivers, markers = [], []
+    anchor = planned['anchor']
+    target = mu / DRIVERS / anchor['driver']
+    target.mkdir(parents=True)
+    source, inf = _inf_text(anchor['driver'], anchor['index'],
+                            f"before {anchor['module']}", anchor_stall_ms)
+    (target / f"{anchor['driver']}.c").write_text(source)
+    (target / f"{anchor['driver']}.inf").write_text(inf)
+    drivers.append(anchor)
+
+    for number, gate in gate_numbers():
+        name = f'OnyxProbeGate{number:02d}'
+        target = mu / DRIVERS / name
+        target.mkdir(parents=True)
+        source, inf = _inf_text(name, number, f"gated on {gate['depex']}",
+                                gate['stall_ms'], depex=gate['depex'])
+        (target / f'{name}.c').write_text(source)
+        (target / f'{name}.inf').write_text(inf)
+        drivers.append({'driver': name, 'index': number, 'gate': gate['id'],
+                        'depex': gate['depex'], 'stall_ms': gate['stall_ms']})
+        markers.append({'driver': name, 'gate': gate['id'],
+                        'depex': gate['depex'], 'stall_ms': gate['stall_ms'],
+                        'proves': gate['proves']})
+
+    lines = (mu / DXE_INC).read_text().splitlines(keepends=True)
+    insert_at = inf_positions_of(mu, anchor['module'])
+    block = [f"  INF onyxPkg/Drivers/{entry['driver']}/{entry['driver']}.inf\n"
+             for entry in drivers]
+    rebuilt = []
+    for lineno, line in enumerate(lines):
+        if lineno == insert_at:
+            rebuilt.extend(block)
+        rebuilt.append(line)
+    (mu / DXE_INC).write_text(''.join(rebuilt))
+
+    dsc_text = (mu / DSC).read_text()
+    component_lines = ''.join(
+        f"  onyxPkg/Drivers/{entry['driver']}/{entry['driver']}.inf\n"
+        for entry in drivers)
+    if '[Components]\n' not in dsc_text:
+        raise ProbeError(f'{mu / DSC}: no [Components] section')
+    (mu / DSC).write_text(dsc_text.replace('[Components]\n',
+                                           '[Components]\n' + component_lines, 1))
+
+    manifest = {
+        'schema_version': 1,
+        'mode': 'gates',
+        'checkout': str(mu),
+        'anchor_stall_ms': anchor_stall_ms,
+        'anchor': anchor,
+        'markers': markers,
         'baseline_seconds': BASELINE_SECONDS,
         'tolerance_seconds': TOLERANCE_SECONDS,
     }
@@ -340,6 +454,8 @@ def revert(mu: Path) -> list[str]:
 
 def decode(manifest: dict, seconds: float) -> dict:
     """Turn one stopwatch reading into the module the dispatch stopped in."""
+    if manifest.get('mode') == 'gates':
+        return decode_gates(manifest, seconds)
     stall = manifest['stall_ms'] / 1000.0
     anchor = manifest['anchor_stall_ms'] / 1000.0
     baseline = manifest['baseline_seconds']
@@ -390,6 +506,69 @@ def decode(manifest: dict, seconds: float) -> dict:
     }
 
 
+def decode_gates(manifest: dict, seconds: float) -> dict:
+    """Turn one stopwatch reading into the set of gates that ran.
+
+    The stalls are binary weights, so every subset of gates has its own total:
+    unlike the positional probe this does not assume any dispatch order, which is
+    the whole point - a deferred module has no usable position.
+    """
+    baseline = manifest['baseline_seconds']
+    tolerance = manifest['tolerance_seconds']
+    anchor = manifest['anchor_stall_ms'] / 1000.0
+    weights = {marker['gate']: marker['stall_ms'] / 1000.0
+               for marker in manifest['markers']}
+
+    overhead = seconds - baseline
+    if overhead < -tolerance:
+        raise ProbeError(
+            f'{seconds} s is below the {baseline} s baseline: the image did not run, '
+            'or the bootloader was not freshly re-initialised')
+    if overhead < anchor - tolerance:
+        raise ProbeError(
+            f'{seconds} s is below the baseline plus the anchor ({baseline + anchor} s): '
+            'the volume ran but even the TRUE-dependency anchor did not, so the '
+            'reading describes a broken build rather than the firmware')
+
+    remaining = overhead - anchor
+    best, best_error = None, None
+    for mask in range(1 << len(weights)):
+        chosen = [name for bit, name in enumerate(sorted(weights)) if mask >> bit & 1]
+        total = sum(weights[name] for name in chosen)
+        error = abs(remaining - total)
+        if best_error is None or error < best_error:
+            best, best_error = chosen, error
+    ran = sorted(best)
+    missing = sorted(set(weights) - set(ran))
+    expected = baseline + anchor + sum(weights[name] for name in ran)
+
+    if not ran:
+        verdict = ('the anchor ran and no gate did: nothing past the early volume '
+                   'installed the protocols these gates wait on')
+    elif 'bdsarch' in ran:
+        verdict = ('BdsDxe dispatched and BdsEntry started: the boot manager is '
+                   'reached, so the failure is inside BDS or the hand-off, not '
+                   'before it')
+    else:
+        verdict = ('BdsDxe never dispatched: ' +
+                   (', '.join(missing) if missing else 'no gate is missing') +
+                   ' stayed silent, so the protocol it waits on was never published')
+
+    return {
+        'mode': 'gates',
+        'seconds': seconds,
+        'baseline_seconds': baseline,
+        'overhead_seconds': round(overhead, 2),
+        'anchor_stall_seconds': anchor,
+        'gates_that_ran': ran,
+        'gates_that_did_not_run': missing,
+        'expected_seconds': round(expected, 2),
+        'residual_seconds': round(remaining - sum(weights[name] for name in ran), 2),
+        'within_tolerance': best_error <= tolerance,
+        'verdict': verdict,
+    }
+
+
 def _window(text: str) -> tuple[int, int]:
     match = re.fullmatch(r'\s*(\d+)\s*-\s*(\d+)\s*', text)
     if not match:
@@ -410,11 +589,15 @@ def main(argv: list[str]) -> int:
     p_plan = sub.add_parser('plan', help='show the marker placement without editing')
     p_plan.add_argument('--window', type=_window, default=WINDOW)
 
-    p_apply = sub.add_parser('apply', help='insert the markers into the checkout')
+    p_apply = sub.add_parser('apply', help='insert the positional window markers')
     p_apply.add_argument('--window', type=_window, default=WINDOW)
     p_apply.add_argument('--stall-ms', type=int, default=STALL_MS)
     p_apply.add_argument('--anchor-stall-ms', type=int, default=ANCHOR_STALL_MS)
     p_apply.add_argument('--no-anchor', action='store_true')
+
+    p_gates = sub.add_parser(
+        'gates', help='insert one dependency-gated marker per protocol')
+    p_gates.add_argument('--anchor-stall-ms', type=int, default=ANCHOR_STALL_MS)
 
     sub.add_parser('revert', help='restore the checkout byte for byte')
 
@@ -438,6 +621,12 @@ def main(argv: list[str]) -> int:
             print(json.dumps({k: manifest[k] for k in
                               ('window', 'stall_ms', 'anchor_stall_ms',
                                'anchor', 'markers')}, indent=2))
+        elif args.command == 'gates':
+            if mu is None:
+                parser.error('--mu or UNIXNU_UEFI is required')
+            manifest = apply_gates(_resolved(mu), args.anchor_stall_ms)
+            print(json.dumps({k: manifest[k] for k in
+                              ('anchor_stall_ms', 'anchor', 'markers')}, indent=2))
         elif args.command == 'revert':
             if mu is None:
                 parser.error('--mu or UNIXNU_UEFI is required')

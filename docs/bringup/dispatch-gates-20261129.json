@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "kind": "dispatch-gate-probe",
+  "recorded": "2026-11-29T01:08:14Z",
+  "why": "The positional window probe cannot sample a deferred module. BdsDxe's binary dependency is gEfiPcdProtocolGuid AND the three HII protocols AND gEdkiiVariablePolicyProtocolGuid, so dispatch walks past it and runs it later, or never; 'it stopped at BdsDxe' is not a reading. These markers are gated on the protocols themselves, so their silence means the protocol was never published and the BdsArch gate talking means BdsEntry started. Stalls are binary weights, so the total identifies the set of gates that ran without assuming any dispatch order.",
+  "manifest": {
+    "schema_version": 1,
+    "mode": "gates",
+    "checkout": "/home/firefly/\u6587\u6863/onyx-porting/Mu-Silicium",
+    "anchor_stall_ms": 5000,
+    "anchor": {
+      "index": 2,
+      "module": "MdeModulePkg/Universal/PCD/Dxe/Pcd.inf",
+      "driver": "OnyxProbeDxe02"
+    },
+    "markers": [
+      {
+        "driver": "OnyxProbeGate01",
+        "gate": "pcd",
+        "depex": "gEfiPcdProtocolGuid",
+        "stall_ms": 4000,
+        "proves": "the gate mechanism itself: PcdDxe publishes this long before BDS, so a silent Pcd gate means the gating is broken, not the firmware"
+      },
+      {
+        "driver": "OnyxProbeGate02",
+        "gate": "hii",
+        "depex": "gEfiHiiDatabaseProtocolGuid",
+        "stall_ms": 8000,
+        "proves": "HiiDatabaseDxe ran; it publishes the three HII protocols BdsDxe waits on"
+      },
+      {
+        "driver": "OnyxProbeGate03",
+        "gate": "variablepolicy",
+        "depex": "gEdkiiVariablePolicyProtocolGuid",
+        "stall_ms": 16000,
+        "proves": "VariableRuntimeDxe ran; it publishes the variable protocols and Variable Policy"
+      },
+      {
+        "driver": "OnyxProbeGate04",
+        "gate": "bdsarch",
+        "depex": "gEfiBdsArchProtocolGuid",
+        "stall_ms": 32000,
+        "proves": "BdsDxe dispatched and BdsEntry started: it installs this protocol itself"
+      }
+    ],
+    "baseline_seconds": 44.0,
+    "tolerance_seconds": 2.0
+  },
+  "artefacts": {
+    "fd": {
+      "sha256": "773d7e2541326d941a6b2d300dced1d23918ac59796d264b99417dd2124afc9b",
+      "bytes": 3145728,
+      "shelved_as": "out/onyx-diag-gates.fd",
+      "inner_ffs": 115,
+      "probe_markers": 5,
+      "depex_verified_in_volume": {
+        "OnyxProbeDxe02": "gEfiPcdProtocolGuid (TRUE plus the implicit dynamic-PCD dependency)",
+        "OnyxProbeGate01": "gEfiPcdProtocolGuid",
+        "OnyxProbeGate02": "gEfiHiiDatabaseProtocolGuid AND gEfiPcdProtocolGuid",
+        "OnyxProbeGate03": "gEdkiiVariablePolicyProtocolGuid AND gEfiPcdProtocolGuid",
+        "OnyxProbeGate04": "gEfiBdsArchProtocolGuid AND gEfiPcdProtocolGuid"
+      }
+    },
+    "image": {
+      "path": "out/onyx-diag-gates.img",
+      "bytes": 20779008,
+      "sha256": "5e0367e58515597f392448012f533b83e0284a1a33df8142618e5ed715c6ad8f",
+      "text_offset": 0,
+      "kernel_field_fd_sha256": "773d7e2541326d941a6b2d300dced1d23918ac59796d264b99417dd2124afc9b"
+    }
+  },
+  "predictions": [
+    {
+      "usb_away_seconds": 49.0,
+      "gates_that_ran": [],
+      "gates_that_did_not_run": [
+        "bdsarch",
+        "hii",
+        "pcd",
+        "variablepolicy"
+      ],
+      "verdict": "the anchor ran and no gate did: nothing past the early volume installed the protocols these gates wait on"
+    },
+    {
+      "usb_away_seconds": 53.0,
+      "gates_that_ran": [
+        "pcd"
+      ],
+      "gates_that_did_not_run": [
+        "bdsarch",
+        "hii",
+        "variablepolicy"
+      ],
+      "verdict": "BdsDxe never dispatched: bdsarch, hii, variablepolicy stayed silent, so the protocol it waits on was never published"
+    },
+    {
+      "usb_away_seconds": 57.0,
+      "gates_that_ran": [
+        "hii"
+      ],
+      "gates_that_did_not_run": [
+        "bdsarch",
+        "pcd",
+        "variablepolicy"
+      ],
+      "verdict": "BdsDxe never dispatched: bdsarch, pcd, variablepolicy stayed silent, so the protocol it waits on was never published"
+    },
+    {
+      "usb_away_seconds": 61.0,
+      "gates_that_ran": [
+        "hii",
+        "pcd"
+      ],
+      "gates_that_did_not_run": [
+        "bdsarch",
+        "variablepolicy"
+      ],
+      "verdict": "BdsDxe never dispatched: bdsarch, variablepolicy stayed silent, so the protocol it waits on was never published"
+    },
+    {
+      "usb_away_seconds": 65.0,
+      "gates_that_ran": [
+        "variablepolicy"
+      ],
+      "gates_that_did_not_run": [
+        "bdsarch",
+        "hii",
+        "pcd"
+      ],
+      "verdict": "BdsDxe never dispatched: bdsarch, hii, pcd stayed silent, so the protocol it waits on was never published"
+    },
+    {
+      "usb_away_seconds": 69.0,
+      "gates_that_ran": [
+        "pcd",
+        "variablepolicy"
+      ],
+      "gates_that_did_not_run": [
+        "bdsarch",
+        "hii"
+      ],
+      "verdict": "BdsDxe never dispatched: bdsarch, hii stayed silent, so the protocol it waits on was never published"
+    },
+    {
+      "usb_away_seconds": 73.0,
+      "gates_that_ran": [
+        "hii",
+        "variablepolicy"
+      ],
+      "gates_that_did_not_run": [
+        "bdsarch",
+        "pcd"
+      ],
+      "verdict": "BdsDxe never dispatched: bdsarch, pcd stayed silent, so the protocol it waits on was never published"
+    },
+    {
+      "usb_away_seconds": 77.0,
+      "gates_that_ran": [
+        "hii",
+        "pcd",
+        "variablepolicy"
+      ],
+      "gates_that_did_not_run": [
+        "bdsarch"
+      ],
+      "verdict": "BdsDxe never dispatched: bdsarch stayed silent, so the protocol it waits on was never published"
+    },
+    {
+      "usb_away_seconds": 81.0,
+      "gates_that_ran": [
+        "bdsarch"
+      ],
+      "gates_that_did_not_run": [
+        "hii",
+        "pcd",
+        "variablepolicy"
+      ],
+      "verdict": "BdsDxe dispatched and BdsEntry started: the boot manager is reached, so the failure is inside BDS or the hand-off, not before it"
+    },
+    {
+      "usb_away_seconds": 85.0,
+      "gates_that_ran": [
+        "bdsarch",
+        "pcd"
+      ],
+      "gates_that_did_not_run": [
+        "hii",
+        "variablepolicy"
+      ],
+      "verdict": "BdsDxe dispatched and BdsEntry started: the boot manager is reached, so the failure is inside BDS or the hand-off, not before it"
+    },
+    {
+      "usb_away_seconds": 89.0,
+      "gates_that_ran": [
+        "bdsarch",
+        "hii"
+      ],
+      "gates_that_did_not_run": [
+        "pcd",
+        "variablepolicy"
+      ],
+      "verdict": "BdsDxe dispatched and BdsEntry started: the boot manager is reached, so the failure is inside BDS or the hand-off, not before it"
+    },
+    {
+      "usb_away_seconds": 93.0,
+      "gates_that_ran": [
+        "bdsarch",
+        "hii",
+        "pcd"
+      ],
+      "gates_that_did_not_run": [
+        "variablepolicy"
+      ],
+      "verdict": "BdsDxe dispatched and BdsEntry started: the boot manager is reached, so the failure is inside BDS or the hand-off, not before it"
+    },
+    {
+      "usb_away_seconds": 97.0,
+      "gates_that_ran": [
+        "bdsarch",
+        "variablepolicy"
+      ],
+      "gates_that_did_not_run": [
+        "hii",
+        "pcd"
+      ],
+      "verdict": "BdsDxe dispatched and BdsEntry started: the boot manager is reached, so the failure is inside BDS or the hand-off, not before it"
+    },
+    {
+      "usb_away_seconds": 101.0,
+      "gates_that_ran": [
+        "bdsarch",
+        "pcd",
+        "variablepolicy"
+      ],
+      "gates_that_did_not_run": [
+        "hii"
+      ],
+      "verdict": "BdsDxe dispatched and BdsEntry started: the boot manager is reached, so the failure is inside BDS or the hand-off, not before it"
+    },
+    {
+      "usb_away_seconds": 105.0,
+      "gates_that_ran": [
+        "bdsarch",
+        "hii",
+        "variablepolicy"
+      ],
+      "gates_that_did_not_run": [
+        "pcd"
+      ],
+      "verdict": "BdsDxe dispatched and BdsEntry started: the boot manager is reached, so the failure is inside BDS or the hand-off, not before it"
+    },
+    {
+      "usb_away_seconds": 109.0,
+      "gates_that_ran": [
+        "bdsarch",
+        "hii",
+        "pcd",
+        "variablepolicy"
+      ],
+      "gates_that_did_not_run": [],
+      "verdict": "BdsDxe dispatched and BdsEntry started: the boot manager is reached, so the failure is inside BDS or the hand-off, not before it"
+    }
+  ],
+  "measured": null,
+  "note": "Every gate driver carries its dependency in the built volume's DXE_DEPEX section, checked by decoding the section out of the compressed inner FV rather than by reading the INF. The archive-clause that the generated INF prints is dropped from the binary, as it is for BdsDxe. The predicted times are written before the boot; a reading that lands between two of them falsifies the method."
+}
