@@ -81,5 +81,39 @@
     "that the fallback's hand-off produces an interactive menu",
     "that any device boot occurred at all: the predictions above are a pre-registration, not a reading",
     "that the timeout is reachable on a board where the panel goes featureless grey before it expires; the USB timeline is the deciding observation there, not the log"
-  ]
+  ],
+  "next_attempt_order": {
+    "why_this_order": "This image is tried before the two probes. A probe can only describe a failure; this image can succeed, and if it does the probes are moot.",
+    "steps": [
+      {
+        "order": 1,
+        "image": "out/onyx-diag-fallback.img",
+        "sha256": "32124b1c16f968fe0904b5634d1cbb264f7a3ae9831920b41ca1d366f5c2f2d3",
+        "what_it_can_settle": "whether the payload is reachable at all: either the fallback hands off and the menu appears, or the log names the step that failed"
+      },
+      {
+        "order": 2,
+        "image": "out/onyx-diag-gates.img",
+        "sha256": "5e0367e58515597f392448012f533b83e0284a1a33df8142618e5ed715c6ad8f",
+        "what_it_can_settle": "only if step 1 produced no ONYX-FALLBACK line: which of BdsArch / HII / VariablePolicy / PCD was published, i.e. whether BdsDxe dispatched"
+      },
+      {
+        "order": 3,
+        "image": "out/onyx-diag-holdpanel.img",
+        "sha256": "50c98a1b2e26cdd9d5f02744c58983a86699c1b5bfffcc599474fa75c94fd6d0",
+        "what_it_can_settle": "only if the panel went grey before the tick log could be read: whether GraphicsOutput alone keeps DXE text on screen"
+      }
+    ],
+    "not_a_step": "No flash, no erase, no partition write. Every attempt is `fastboot boot` on a cold-restarted bootloader and is bound to the hash above."
+  },
+  "grey_screen": {
+    "question": "keep the firmware log visible instead of a featureless grey panel",
+    "what_the_fallback_changes": "If BdsDxe never dispatched, nothing has cleared the screen, and the driver prints a line every 2 s while it counts its fifteen ticks - so the log is repainted rather than frozen. If the grey is a clearing event that arrives anyway, the next tick paints over it.",
+    "what_is_not_established": "that the platform SerialPortLib still puts characters on the panel after whatever turns it grey. The tick lines and the grey panel cannot both be read in one attempt if the clear happens last, which is why the gates probe exists as step 2.",
+    "deciding_readings": [
+      "grey panel with tick lines visible: the display channel survives and the fallback is only waiting for its timeout",
+      "grey panel with no ONYX-FALLBACK line at all: the clear happens before the driver's first log, so the panel is not a usable channel and the USB timeline is the observation",
+      "no grey panel, log continues: the grey was BDS's, and it is gone because BDS never got the boot"
+    ]
+  }
 }
