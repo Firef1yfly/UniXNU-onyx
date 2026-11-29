@@ -53,6 +53,7 @@ SERIES = [
     '0016-onyx-preboot-app-start.patch',
     '0017-onyx-preboot-after-gop.patch',
     '0018-onyx-ramdisk-before-preboot.patch',
+    '0019-onyx-preboot-after-keypad.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -72,6 +73,7 @@ TARGETS = {
     '0016-onyx-preboot-app-start.patch': 'M',
     '0017-onyx-preboot-after-gop.patch': 'M',
     '0018-onyx-ramdisk-before-preboot.patch': 'M',
+    '0019-onyx-preboot-after-keypad.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -458,6 +460,41 @@ class PayloadVolumeBeforeBootTests(unittest.TestCase):
             any(line.startswith('-') and self.RAMDISK in line for line in lines),
             'the FDF copy has to go: two copies would mean two FFS entries with one '
             'FILE_GUID, and leaving only the FDF copy leaves the module unreachable')
+
+
+class KeypadBeforeBootTests(unittest.TestCase):
+    """0019 moves the start below ButtonsDxe, the only keypad in the volume.
+
+    The menu is started from the dispatch path, so whatever the keypad needs has to
+    have been dispatched first. This volume carries no KeypadDxe and the only other
+    SimpleTextIn provider is SimpleTextInOutSerial, so 0018's position started an
+    application that drew a menu and ignored every key.
+    """
+
+    PATCH = '0019-onyx-preboot-after-keypad.patch'
+    DXE = 'Platforms/Xiaomi/onyxPkg/Include/DXE.inc'
+
+    def test_the_boot_module_follows_the_keypad_and_not_the_other_way_round(self):
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.DXE}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch {self.DXE}')
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        added = [line.lstrip('+ ') for line in lines if line.strip()]
+        buttons = next(index for index, line in enumerate(added) if 'ButtonsDxe/ButtonsDxe.inf' in line)
+        preboot = next(index for index, line in enumerate(added)
+                       if line.startswith('INF') and 'OnyxPreBootDxe.inf' in line)
+        self.assertLess(buttons, preboot,
+                        'OnyxPreBootDxe must land below ButtonsDxe: above it the menu starts '
+                        'before any keypad exists and every key is ignored')
+        self.assertTrue(any(line.startswith('-') and 'OnyxPreBootDxe.inf' in line
+                            for line in lines),
+                        'the earlier placement has to be removed, not duplicated')
+
+    def test_the_ramdisk_stays_before_the_keypad(self):
+        body = patch_text(self.PATCH)
+        self.assertNotIn('-  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf', body,
+                         'the payload ramdisk must stay in front of both: 0018 decided that '
+                         'and 0019 only moves the boot module')
 
 
 class UefiSeriesTests(unittest.TestCase):

@@ -132,6 +132,7 @@ The Mu-Silicium side is carried as a series in [patches/uefi](patches/uefi):
 | `0016` | `OnyxPreBootDxe`: sits in `Include/DXE.inc` directly before `GraphicsConsoleDxe` and starts the application on entry, because `BdsArch` is installed by `BdsDxe`'s driver entry (not when `BdsEntry` runs) and a timer callback cannot fire while a module stalls holding the TPL |
 | `0017` | moves it directly after the display driver (the only GOP producer, `SimpleFbDxe`) and makes it report whether GOP is installed there - the menu draws with GOP, so the earlier position could only be headless |
 | `0018` | moves `UniXNURamDiskDxe` out of `onyx.fdf` (where dispatch never reached it) into `Include/DXE.inc` directly before `OnyxPreBootDxe` - the menu reads its configuration from a filesystem, and the payload ramdisk is the only one a fresh boot has |
+| `0019` | moves the start below `ButtonsDxe`, the only module here that publishes a keypad: above it the menu draws and ignores every key |
 
 `0002` and `0003` were withdrawn: their content now lives in `0007`, `0008` and
 `0009`. The remaining series applies cleanly, in order, to a fresh

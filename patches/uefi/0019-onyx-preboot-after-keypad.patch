@@ -1,0 +1,37 @@
+# onyx port 0019: start the boot manager after the keypad, not before it
+#
+# Scope: Include/DXE.inc moves the OnyxPreBootDxe INF from directly above
+#   ButtonsDxe to directly below it.
+# Why: ButtonsDxe is the only module in this build that publishes a
+#   SimpleTextIn device - the volume carries no KeypadDxe and the only other
+#   console input is SimpleTextInOutSerial, which is the UART wiring and not a
+#   keypad. With the module above ButtonsDxe the application started before any
+#   keypad existed: the menu would draw and ignore every key, which on a phone is
+#   indistinguishable from a hang until someone tries to press something.
+# Order after this patch (inner volume): Fat 39, SimpleFbDxe 64,
+#   UniXNURamDiskDxe 65, ButtonsDxe 66, OnyxPreBootDxe 67.
+# Limits: this costs one more module of dispatch progress - if the dispatch stops
+#   at or before ButtonsDxe this patch produces nothing, where 0018 would still
+#   have started the menu. An unresponsive menu is not worth that trade, and the
+#   patch header says so rather than leaving it to be discovered. Nothing here has
+#   run on hardware.
+diff --git a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc b/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
+index 865f0a6..e643596 100644
+--- a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
++++ b/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
+@@ -96,9 +96,14 @@
+   # driver had never run and the payload volume had never existed.
+   #
+   INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+-  INF onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+ 
++  #
++  # The keypad is the only input device this build publishes, so the boot manager has
++  # to start after it or the menu draws and ignores every key. It sits directly above
++  # the module that starts the application.
++  #
+   INF Binaries/onyx/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf
++  INF onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+   INF Binaries/onyx/QcomPkg/Drivers/ChargerExDxe/ChargerExDxe.inf
+   INF Binaries/onyx/QcomPkg/Drivers/IPCCDxe/IPCCDxe.inf
+   INF Binaries/onyx/QcomPkg/Drivers/Smp2pDxe/Smp2pDxe.inf

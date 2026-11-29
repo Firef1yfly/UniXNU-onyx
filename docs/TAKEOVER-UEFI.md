@@ -1307,3 +1307,33 @@ real one, and is corrected here.
 `DebugLib` is the Advanced Logger the hardware port must be the real one, and if
 the port is real `DebugLib` must be the Advanced Logger. A half-done switch (a log
 nobody can see, or a buffer nobody fills) fails the suite instead of the phone.
+
+### One more thing in front of the menu: the keypad
+
+`0018` put the start after the display driver and the payload ramdisk, which is what
+the menu needs to *draw*. It is not what it needs to *answer*. The volume carries no
+`KeypadDxe`; the only module that publishes a `SimpleTextIn` device here is
+`ButtonsDxe`, and the only other console input is `SimpleTextInOutSerial`, which is
+the UART wiring rather than a keypad. With the module above `ButtonsDxe`, the
+application started before any keypad existed: a menu that draws and ignores every
+key, which on a phone is indistinguishable from a hang until somebody presses
+something.
+
+`0019` moves the `INF` below `ButtonsDxe`:
+
+```
+Fat 39 -> SimpleFbDxe 64 (GOP) -> UniXNURamDiskDxe 65 (payload) -> ButtonsDxe 66 (keys) -> OnyxPreBootDxe 67
+```
+
+The three placement constraints now read as one rule: after the graphics producer,
+after the payload volume, after the input device. Each was found the same way - by
+reading what the menu actually uses - and each is pinned by the patch that
+established it.
+
+- FD `37383e5dc839b4cc6704ff647f8ec4bef18f8cf35fc01f9dcbc9bcd05cec129c`,
+  3,145,728 bytes, shelved as `out/onyx-diag-preboot.fd`; 112 inner FFS, 14
+  `ONYX-PREBOOT` markers.
+- Image `out/onyx-diag-preboot.img`, 20,779,008 bytes, SHA-256
+  `b78c33a5ca7d321a878f66558fe2e328108c43e961ba70ca77491deb05437cf0`.
+- The cost, stated in the patch header: one more module of dispatch progress is
+  required, so a stop at or before `ButtonsDxe` now yields nothing at all.

@@ -9,7 +9,7 @@
     "ffs_guid": "3A7B1C42-9D68-4E51-8C0F-2B6E5D4A91C3",
     "log_prefix": "ONYX-PREBOOT: ",
     "expected_binary_depex": "PUSH(gEfiPcdProtocolGuid) END",
-    "placement": "Include/DXE.inc: the UniXNURamDiskDxe INF directly before the pre-boot module, which itself sits directly after the display-driver block; inner volume order is Fat 39, SimpleFbDxe 64, UniXNURamDiskDxe 65, OnyxPreBootDxe 66, ButtonsDxe 67",
+    "placement": "Include/DXE.inc: UniXNURamDiskDxe, then ButtonsDxe, then OnyxPreBootDxe, all inside the dispatch list; inner volume order is Fat 39, SimpleFbDxe 64, UniXNURamDiskDxe 65, ButtonsDxe 66, OnyxPreBootDxe 67",
     "why_that_position": "The menu draws with gEfiGraphicsOutputProtocolGuid directly (UniXNULib/Ui.c takes HandleProtocol on ConsoleOutHandle and then LocateProtocol) and falls back to a text UI only when that fails, and the only module in this build that installs GOP is SimpleFbDxe (Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c calls InstallMultipleProtocolInterfaces with it). 0016 placed this driver directly before GraphicsConsoleDxe, which is earlier in the FDF than SimpleFbDxe, so the application would have started without a graphics console. The position is still the design: any protocol dependency of this module's own would make it deferrable, which is the failure mode it exists to work around.",
     "entry_behaviour": [
       "log whether gEfiGraphicsOutputProtocolGuid is installed at this position, with its mode",
@@ -19,18 +19,18 @@
       "read that file's PE32 section, LoadImage(TRUE, gImageHandle, NULL, ...), StartImage",
       "on any failure, log why and return EFI_SUCCESS so the dispatch continues"
     ],
-    "module_index_in_inner_fv": 66,
+    "module_index_in_inner_fv": 67,
     "neighbours_in_inner_fv": {
       "64": "SimpleFbDxe (installs GOP)",
       "65": "UniXNURamDiskDxe (publishes the payload block device)",
-      "66": "OnyxPreBootDxe",
-      "67": "ButtonsDxe"
+      "66": "ButtonsDxe (the only SimpleTextIn provider in this build)",
+      "67": "OnyxPreBootDxe"
     },
     "payload_volume": "UniXNULib/Config.c finds its configuration by scanning SimpleFileSystem handles, and the only filesystem a fresh boot has is the FAT over the ramdisk. Until 0018 the ramdisk driver was listed after the DXE include - past the point the dispatch stops - so it had never run and the application was started onto a platform with no payload volume. Its BlockIo handle is now published before this module runs, and this module's ConnectBlockDevices triggers FAT's binding."
   },
   "artefacts": {
     "fd": {
-      "sha256": "793be978d36f48377c94869158e5cb039f05689fd84bf1c6d0f7f1c1f0e439a3",
+      "sha256": "37383e5dc839b4cc6704ff647f8ec4bef18f8cf35fc01f9dcbc9bcd05cec129c",
       "bytes": 3145728,
       "shelved_as": "out/onyx-diag-preboot.fd",
       "inner_ffs": 112,
@@ -47,11 +47,11 @@
     "image": {
       "path": "out/onyx-diag-preboot.img",
       "bytes": 20779008,
-      "sha256": "992910390ae3946a2355d041bb6d292e7ddd1a1a9ad60a1532956f8bb2a70c4a",
+      "sha256": "b78c33a5ca7d321a878f66558fe2e328108c43e961ba70ca77491deb05437cf0",
       "text_offset": 0,
       "text_offset_zeroed_from": 2802843648,
       "kernel_field_bytes": 3993161,
-      "kernel_field_fd_sha256_at_offset_256": "793be978d36f48377c94869158e5cb039f05689fd84bf1c6d0f7f1c1f0e439a3",
+      "kernel_field_fd_sha256_at_offset_256": "37383e5dc839b4cc6704ff647f8ec4bef18f8cf35fc01f9dcbc9bcd05cec129c",
       "dtb_bytes": 847177
     }
   },
@@ -83,7 +83,7 @@
       {
         "order": 1,
         "image": "out/onyx-diag-preboot.img",
-        "sha256": "992910390ae3946a2355d041bb6d292e7ddd1a1a9ad60a1532956f8bb2a70c4a"
+        "sha256": "b78c33a5ca7d321a878f66558fe2e328108c43e961ba70ca77491deb05437cf0"
       },
       {
         "order": 2,
@@ -103,7 +103,7 @@
     "that dispatch reaches the 60th module on this board",
     "anything about authentication: LoadImage of a file in the firmware volume is whatever the DXE core already enforces, unchanged by this driver"
   ],
-  "supersedes": "This record replaces both the 0016 placement (before GraphicsConsoleDxe, FD 508146aa / image 6b0e451e) and the 0017 one (FD 34bf4adf / image ffb147be): the first had no GOP, and neither had a payload volume.",
+  "supersedes": "This record replaces the 0016 placement (before GraphicsConsoleDxe), the 0017 one, and the 0018 one (which started the menu before the keypad was dispatched).",
   "official_entry_point": {
     "command": "unixnu firmware --uefi <Mu-Silicium checkout>",
     "what_it_runs": [
