@@ -362,6 +362,48 @@ class GateTests(unittest.TestCase):
                          "every subset must have its own total")
 
 
+class HoldTests(unittest.TestCase):
+    """The panel-hold driver: the one probe that exists for the reader, not the host."""
+
+    def setUp(self):
+        self.tree = Tree()
+        self.manifest = PROBE.apply_hold(self.tree.root)
+
+    def tearDown(self):
+        PROBE.revert(self.tree.root)
+        self.tree.close()
+
+    def test_it_waits_for_the_framebuffer_before_freezing(self):
+        inf = (self.tree.root / PROBE.DRIVERS / "OnyxHoldDxe"
+               / "OnyxHoldDxe.inf").read_text()
+        self.assertEqual(inf.split("[Depex]")[1].strip(),
+                         "gEfiGraphicsOutputProtocolGuid",
+                         "freezing before GOP exists would leave a dark panel")
+
+    def test_it_links_baselib_for_the_dead_loop(self):
+        inf = (self.tree.root / PROBE.DRIVERS / "OnyxHoldDxe"
+               / "OnyxHoldDxe.inf").read_text()
+        self.assertIn("BaseLib", inf.split("[LibraryClasses]")[1])
+        source = (self.tree.root / PROBE.DRIVERS / "OnyxHoldDxe"
+                  / "OnyxHoldDxe.c").read_text()
+        self.assertIn("CpuDeadLoop ();", source)
+        self.assertIn("ONYX-HOLD", source)
+
+    def test_the_string_escape_reaches_the_c_file_as_an_escape(self):
+        source = (self.tree.root / PROBE.DRIVERS / "OnyxHoldDxe"
+                  / "OnyxHoldDxe.c").read_text()
+        debug_line = [line for line in source.splitlines()
+                      if "ONYX-HOLD" in line or "power key" in line]
+        self.assertTrue(debug_line)
+        for line in debug_line:
+            self.assertEqual(line.count('"'), 2,
+                             f"an unterminated literal: {line!r}")
+
+    def test_the_manifest_says_the_image_will_not_return(self):
+        self.assertEqual(self.manifest["mode"], "hold")
+        self.assertIn("does not return to USB", self.manifest["note"])
+
+
 class GateDecodeTests(unittest.TestCase):
     def setUp(self):
         self.tree = Tree()

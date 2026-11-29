@@ -196,6 +196,23 @@ that module. `tests/test_onyx_dispatch_probe.py` covers the placement, the rever
 guarantee and the arithmetic, including the two 2026-11-29 readings that
 established there is no fixed watchdog.
 
+## Keeping the log on the panel
+
+The grey frame is the panel's own state after the board resets, so the only way
+to keep the dispatch log readable is to not reset:
+
+```sh
+python3 scripts/onyx-dispatch-probe.py --mu ../Mu-Silicium hold
+```
+
+That places one driver whose dependency is `gEfiGraphicsOutputProtocolGuid` - a
+hold that fired before the framebuffer existed would freeze a dark screen, which
+is no better than the reset - prints `ONYX-HOLD:` and spins. The image does not
+return to USB while it runs, which is the signal that it fired, and the panel
+keeps whatever DEBUG wrote above it until the power key is held. It is a
+diagnostic: the board has to be power-cycled afterwards, and it says nothing
+about whether the firmware managed to boot anything.
+
 ## The positive control
 
 Before trusting a negative result from a real image, run a shim that branches to
