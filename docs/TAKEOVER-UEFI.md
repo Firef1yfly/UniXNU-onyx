@@ -869,6 +869,50 @@ volume separates "the stop is in the first window module" from "this build did
 not run at all" - the same failure mode that produced the wrong watchdog
 conclusion above, when a probe that never executed was read as a deadline.
 
+### Two facts that correct the window reading
+
+Reading the built volume rather than the platform files turned up two things that
+the window story does not survive as written.
+
+**The panel log contradicts the late marker results.** The previous owner's
+screenshots end on `ConSplitterDxe`, `PrintDxe` and `SimpleTextInOutSerial` - the
+66th, 65th and 64th module - while the markers reported as "did not run" were
+placed at the 56th, 60th and 65th. A marker with a `TRUE` dependency placed
+immediately above `PrintDxe` must have executed if `PrintDxe` was loaded. So
+either those placements did not take effect, or their readings were not about the
+module they named. The one marker that demonstrably did run (the volume's first,
+at 44, and the anchor in front of `Pcd.inf`) is not enough to carry the window.
+
+**`BdsDxe` is a deferred module, so its FV position is not its dispatch time.**
+Decoding the `DXE_DEPEX` section of the `BdsDxe` FFS inside the accepted volume
+gives five operands and no arch protocols:
+
+```
+(gEfiPcdProtocolGuid) AND (gEfiHiiStringProtocolGuid) AND
+(gEfiHiiDatabaseProtocolGuid) AND (gEfiHiiConfigRoutingProtocolGuid) AND
+(gEdkiiVariablePolicyProtocolGuid)
+```
+
+`GenDepex.py` prints the twelve arch protocols in a module's generated INF as
+part of the expression but drops them from the binary depex, which is why the
+build log overstates what the module waits for. The consequence is the important
+part: dispatch walks the volume in order and *skips* a module whose dependency is
+unsatisfied, dispatching it later if the protocol appears - or never. So
+"the dispatch stopped at `BdsDxe`" is not an available reading; the available
+readings are "`BdsDxe` never dispatched" and "`BdsDxe` dispatched and BDS itself
+hung", and the marker bisect cannot tell them apart because it only samples
+`TRUE`-dependency modules.
+
+The device test that separates them is a marker whose dependency *is* the
+protocol BDS installs, next to markers gated on each of the three producers its
+dependency names: `PcdDxe` publishes `gEfiPcdProtocolGuid`, `HiiDatabaseDxe` the
+three HII protocols, and `VariableRuntimeDxe` `gEdkiiVariablePolicyProtocolGuid`.
+If the anchor runs and the `gEfiBdsArchProtocolGuid`-gated marker does not, BDS
+never dispatched and the missing producer is named by whichever of the three
+gated markers stayed silent. That is one boot with a distinguishable answer,
+where the window bisect needs several and, because of the deferral, cannot answer
+at all.
+
 ### Rebound artefacts
 
 FD `68480dadce7a3370aae899fc106b90a144c48026808909de1b50dfe75d1fd3ee`

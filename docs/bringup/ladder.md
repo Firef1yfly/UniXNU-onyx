@@ -151,6 +151,15 @@ deletes the generated drivers. Run `scripts/check-firmware-inputs.py` before
 because the probe tree is not the reviewed one. The probe image therefore belongs
 to its own hash and to no milestone claim.
 
+One limit is built into the decode: the count of markers that ran is exact, but
+mapping it to a module assumes the ready queue follows the volume order. That
+holds for the `TRUE`-dependency modules the window is made of; it does not hold
+for a module that is deferred, and `BdsDxe` is one - its binary dependency is
+`gEfiPcdProtocolGuid AND` the three HII protocols `AND
+gEdkiiVariablePolicyProtocolGuid`, so dispatch walks past it (`docs/TAKEOVER-UEFI.md`,
+"Two facts that correct the window reading"). Find out *whether* a deferred
+module dispatched before asking where in the list it stopped.
+
 A decoded module is *where* the dispatch stopped, not *why*. It says nothing
 about whether that module hung, asserted or reset the board; the next step reads
 that module. `tests/test_onyx_dispatch_probe.py` covers the placement, the revert
