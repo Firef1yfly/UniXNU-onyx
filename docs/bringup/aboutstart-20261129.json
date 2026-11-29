@@ -17,10 +17,21 @@
     "light blue": "the hand-off never reached StartImage, so the failure is in the volume scan, the section read or the load"
   },
   "artefacts": {
-    "fd": {"sha256": "093b65b89eb6c792dfe46a99a2be5da4335a33a9cba90845fcb9dcddbfc02c3f", "bytes": 3145728},
-    "image": {"sha256": "d9edda373be3d6da83bc3e82bd84a669dac8113e71212c72d9b50f6d7bb75d8d", "bytes": 20779008, "path": "out/onyx-diag-aboutstart.img", "text_offset": "0x0"}
+    "fd": {
+      "sha256": "093b65b89eb6c792dfe46a99a2be5da4335a33a9cba90845fcb9dcddbfc02c3f",
+      "bytes": 3145728
+    },
+    "image": {
+      "sha256": "d9edda373be3d6da83bc3e82bd84a669dac8113e71212c72d9b50f6d7bb75d8d",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-aboutstart.img",
+      "text_offset": "0x0"
+    }
   },
-  "series": {"patches": 17, "added_by": "0022-onyx-preboot-about-to-start.patch"},
+  "series": {
+    "patches": 17,
+    "added_by": "0022-onyx-preboot-about-to-start.patch"
+  },
   "readings": [
     "cyan, then the board resets or hangs with no further colour: the application was started and never returned - every remaining question is inside UniXNU",
     "cyan, then green or magenta: the application returns, and the outcome is the reading",
@@ -32,5 +43,22 @@
     "that the application would work if it returned: nothing here draws a menu",
     "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
   ],
-  "hardware_tested": false
+  "hardware_tested": true,
+  "observed": {
+    "record": "docs/bringup/ladder-20261129T052855Z.json",
+    "panel": "light blue for the whole run, no cyan and no other colour",
+    "timing": {
+      "away_s": 58.99,
+      "control_away_s": [
+        35.126,
+        35.348,
+        36.175
+      ],
+      "delta_s": 22.815,
+      "verdict": "slower_than_control"
+    },
+    "reading_matched": "the third row: no cyan, light blue, and the same ~23 s delta as the 0021 image"
+  },
+  "conclusion": "The hand-off runs - the timeline is 22.815 s longer than a plain restart - and it never reaches the paint placed immediately before StartImage. So UniXNU.efi has still never been started: the failure is upstream of the start call, in FindApplicationVolume, the FirmwareVolume2 read, the PE32 section read or LoadImage. The next report has to be split across those steps rather than placed after them.",
+  "next": "Paint once per step: a colour when the volume is found, another when the PE32 section is read, another immediately before LoadImage. Each is a separate full-screen fill, and the last colour seen names the step that did not complete. That is patch 0023 and it does not need the application to behave."
 }
