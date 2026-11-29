@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "record_kind": "pre_registration",
+  "title": "The hand-off reports its own result as a colour",
+  "question": "Did the pre-boot module reach a start attempt, and did the application load and start?",
+  "why_a_colour": [
+    "GraphicsConsoleDxe is module 58 of 90 and defers only until SimpleFbDxe publishes GOP at 64, so it claims and clears the framebuffer before OnyxPreBootDxe at 67 runs.",
+    "DEBUG goes through the platform SerialPortLib into the buffer it captured before GOP existed, so every ONYX-PREBOOT line is written where nothing displays it. The four frames bound to ladder-20261129T041536Z end on that clear.",
+    "A full-screen fill through GOP is therefore the only report that survives, and the menu's own QR exporter lives inside the application, so it cannot report on failing to start it."
+  ],
+  "colour_map": {
+    "green": "the application started and StartImage returned EFI_SUCCESS",
+    "magenta": "the application started and StartImage returned an error",
+    "yellow": "the application never loaded",
+    "red": "no volume or no PE32 section carries the application file",
+    "light blue, unchanged": "the pre-boot module never ran, so nothing was painted"
+  },
+  "artefacts": {
+    "fd": {"sha256": "b99ea42f34090906c9d432395b436cd4fd61c9ceb2e9c7d41ab0e6fb477758b6", "bytes": 3145728},
+    "image": {"sha256": "1270a1e5f8303c3b903b9f1652a10c1957336e847e45b03d4f4401671e6228b3", "bytes": 20779008, "path": "out/onyx-diag-colourreport.img", "text_offset": "0x0"}
+  },
+  "series": {"patches": 16, "added_by": "0021-onyx-preboot-report-colour.patch"},
+  "readings": [
+    "green: the hand-off works end to end and the application exits by itself - the next question is inside UniXNU, not in the hand-off",
+    "magenta: the application loads but fails once started, which is the first reading this port has ever had of the application itself",
+    "yellow: the PE32 buffer is readable but the loader refuses it - a policy or relocation question, not a payload question",
+    "red: the firmware volume scan or the section read is what fails, and the payload volume is the place to look",
+    "light blue: the dispatch never reaches module 67 and the whole pre-boot approach is still untested"
+  ],
+  "does_not_prove": [
+    "why a colour appeared: the report names the step, never the reason",
+    "that the menu or the payload volume works: nothing here draws a menu",
+    "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
+  ],
+  "hardware_tested": false
+}

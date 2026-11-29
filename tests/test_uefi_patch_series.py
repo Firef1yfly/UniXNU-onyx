@@ -55,6 +55,7 @@ SERIES = [
     '0018-onyx-ramdisk-before-preboot.patch',
     '0019-onyx-preboot-after-keypad.patch',
     '0020-onyx-preboot-load-retry.patch',
+    '0021-onyx-preboot-report-colour.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -76,6 +77,7 @@ TARGETS = {
     '0018-onyx-ramdisk-before-preboot.patch': 'M',
     '0019-onyx-preboot-after-keypad.patch': 'M',
     '0020-onyx-preboot-load-retry.patch': 'M',
+    '0021-onyx-preboot-report-colour.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -497,6 +499,53 @@ class KeypadBeforeBootTests(unittest.TestCase):
         self.assertNotIn('-  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf', body,
                          'the payload ramdisk must stay in front of both: 0018 decided that '
                          'and 0019 only moves the boot module')
+
+
+class ColourReportTests(unittest.TestCase):
+    """0021: the hand-off result has to survive the console driver's clear."""
+
+    def setUp(self):
+        self.text = (DEVICE / "patches/uefi/0021-onyx-preboot-report-colour.patch").read_text()
+        self.added = [line[1:] for line in self.text.splitlines()
+                      if line.startswith("+") and not line.startswith("+++")]
+
+    def test_it_fills_the_screen_through_the_graphics_protocol(self):
+        body = "\n".join(self.added)
+        self.assertIn("LocateProtocol (&gEfiGraphicsOutputProtocolGuid", body)
+        self.assertIn("EfiBltVideoFill", body)
+        self.assertIn("Gop->Mode->Info->HorizontalResolution", body)
+
+    def test_every_outcome_has_its_own_colour(self):
+        for name in ("ONYX_REPORT_STARTED_OK", "ONYX_REPORT_START_FAILED",
+                     "ONYX_REPORT_LOAD_FAILED", "ONYX_REPORT_IMAGE_MISSING"):
+            self.assertEqual(self.text.count(f"+#define {name}"), 1, name)
+        body = "\n".join(self.added)
+        for branch in ("if (Status == EFI_SUCCESS) {",
+                       "} else if (Status == EFI_NOT_FOUND) {",
+                       "} else if (Status == EFI_LOAD_ERROR) {",
+                       "} else {"):
+            self.assertIn(branch, body)
+        colours = re.findall(r"ReportByColour \((ONYX_REPORT_[A-Z_]+)\)", body)
+        self.assertEqual(sorted(colours), sorted({
+            "ONYX_REPORT_STARTED_OK", "ONYX_REPORT_IMAGE_MISSING",
+            "ONYX_REPORT_LOAD_FAILED", "ONYX_REPORT_START_FAILED"}),
+            "each colour constant must be painted exactly once")
+
+    def test_a_load_refusal_is_tagged_so_it_cannot_be_painted_as_a_start_refusal(self):
+        self.assertIn("      return EFI_LOAD_ERROR;", self.added)
+        self.assertNotIn("      return Status;", self.added,
+                         "the raw load status would collapse into the start-failure branch")
+
+    def test_the_call_is_captured_once_and_not_duplicated(self):
+        calls = [line for line in self.added if "StartApplication (" in line]
+        self.assertEqual(len(calls), 1, calls)
+        self.assertIn("Status = StartApplication ((CONST EFI_GUID *)PcdGetPtr", calls[0])
+
+    def test_the_report_changes_neither_when_nor_what_is_started(self):
+        body = "\n".join(self.added)
+        for forbidden in ("LoadImage (FALSE", "RegisterProtocolNotify", "gBS->Stall",
+                          "CpuDeadLoop"):
+            self.assertNotIn(forbidden, body)
 
 
 class LoadRetryTests(unittest.TestCase):

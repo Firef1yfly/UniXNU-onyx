@@ -1,0 +1,134 @@
+# onyx port 0021: report the hand-off result as a colour on the panel
+#
+# Scope: OnyxPreBootDxe.c, a ReportByColour helper and the call that chooses its
+#   colour, plus one changed return value in StartApplication.
+# Why: this board has no serial port and the console driver claims the framebuffer
+#   at module 58 of the dispatch, before this module at 67 runs. Everything written
+#   with DEBUG from here goes into a buffer nothing displays, so the log this driver
+#   writes cannot be photographed at all - the four frames bound to
+#   ladder-20261129T041536Z show exactly that, a full log up to GraphicsConsoleDxe
+#   and then a featureless blue screen. A full-screen fill through GOP is the only
+#   report that survives, and one colour per outcome turns a photograph into a
+#   reading: green the application started and returned success, magenta it started
+#   and returned an error, yellow it never loaded, red no volume or no PE32 section.
+# Why a colour and not a QR code or text: the menu's QR exporter lives inside the
+#   application and cannot report on failing to start it; a fill needs no encoder,
+#   no font and no reader beyond an eye or a camera.
+# Effect on the artefact: the driver FFS grows by the helper and the four colour
+#   constants; the volume keeps its 112 inner FFS files and its 15 ONYX-PREBOOT
+#   markers, and the hand-off now leaves a colour behind whatever the outcome is.
+# Why LoadImage failure now returns EFI_LOAD_ERROR: a load refusal and a start
+#   refusal are different reports, and the caller can only paint them apart if the
+#   load path stops passing the raw status through.
+# Limits: the colour says which step failed, never why. It is a report, not a fix,
+#   and it changes nothing about when or whether the application is started. Nothing
+#   here has run on hardware.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index 830555a..784ee03 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -57,6 +57,17 @@
+ 
+ #define ONYX_PREBOOT_PREFIX  "ONYX-PREBOOT: "
+ 
++//
++// The panel is the only output this board has, and the console driver clears it
++// before this module runs, so DEBUG from here on is written into a buffer nobody
++// displays. A full-screen fill is the one report that survives: the colour says
++// which step of the hand-off failed, and a photograph of it is a reading.
++//
++#define ONYX_REPORT_STARTED_OK     0x00, 0xFF, 0x00  // green:  the application started and returned EFI_SUCCESS
++#define ONYX_REPORT_START_FAILED   0xFF, 0x00, 0xFF  // magenta: it started and returned an error
++#define ONYX_REPORT_LOAD_FAILED    0xFF, 0xFF, 0x00  // yellow: it never loaded
++#define ONYX_REPORT_IMAGE_MISSING  0xFF, 0x00, 0x00  // red:    no volume or no PE32 section
++
+ STATIC BOOLEAN  mAttempted;
+ 
+ //
+@@ -239,7 +250,11 @@
+     if (EFI_ERROR (Status)) {
+       FreePool (Image);
+       DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "LoadImage of %g failed: %r\n", File, Status));
+-      return Status;
++      //
++      // A load refusal and a start refusal are different reports on the panel, so
++      // the caller can tell them apart without reading anything.
++      //
++      return EFI_LOAD_ERROR;
+     }
+   }
+ 
+@@ -251,6 +266,50 @@
+   return Status;
+ }
+ 
++/**
++  Fill the whole screen with one colour, so the hand-off result survives the
++  console driver having taken the framebuffer away from the debug console.
++
++  @param[in] Red    Red channel of the fill.
++  @param[in] Green  Green channel of the fill.
++  @param[in] Blue   Blue channel of the fill.
++**/
++STATIC
++VOID
++ReportByColour (
++  IN UINT8  Red,
++  IN UINT8  Green,
++  IN UINT8  Blue
++  )
++{
++  EFI_GRAPHICS_OUTPUT_PROTOCOL   *Gop;
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Colour;
++  EFI_STATUS                     Status;
++
++  Gop    = NULL;
++  Status = gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&Gop);
++  if (EFI_ERROR (Status) || (Gop == NULL) || (Gop->Mode == NULL) || (Gop->Mode->Info == NULL)) {
++    return;
++  }
++
++  Colour.Red      = Red;
++  Colour.Green    = Green;
++  Colour.Blue     = Blue;
++  Colour.Reserved = 0;
++  Gop->Blt (
++         Gop,
++         &Colour,
++         EfiBltVideoFill,
++         0,
++         0,
++         0,
++         0,
++         Gop->Mode->Info->HorizontalResolution,
++         Gop->Mode->Info->VerticalResolution,
++         0
++         );
++}
++
+ EFI_STATUS
+ EFIAPI
+ OnyxPreBootEntry (
+@@ -292,7 +351,21 @@
+ 
+   ConnectBlockDevices ();
+   ConnectConsoleInput ();
+-  StartApplication ((CONST EFI_GUID *)PcdGetPtr (PcdUniXNUApplicationFile));
++  Status = StartApplication ((CONST EFI_GUID *)PcdGetPtr (PcdUniXNUApplicationFile));
++
++  //
++  // One colour per outcome, because the log this module writes cannot be seen:
++  // the console driver claimed the framebuffer earlier in the dispatch.
++  //
++  if (Status == EFI_SUCCESS) {
++    ReportByColour (ONYX_REPORT_STARTED_OK);
++  } else if (Status == EFI_NOT_FOUND) {
++    ReportByColour (ONYX_REPORT_IMAGE_MISSING);
++  } else if (Status == EFI_LOAD_ERROR) {
++    ReportByColour (ONYX_REPORT_LOAD_FAILED);
++  } else {
++    ReportByColour (ONYX_REPORT_START_FAILED);
++  }
+ 
+   //
+   // Returning is the safe outcome: the dispatch continues into the modules that
