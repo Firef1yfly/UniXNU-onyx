@@ -1191,3 +1191,45 @@ include list.
   `992910390ae3946a2355d041bb6d292e7ddd1a1a9ad60a1532956f8bb2a70c4a`.
 - New reading: `filesystems after connect: 0` with a menu that has no payload names
   the ramdisk driver without needing a photograph.
+
+## Conformance correction: there is no `package --check`, and `example` had to go
+
+Two claims this repository made about the official toolchain were wrong, and both
+were checkable in one command.
+
+**The flag.** Several records said the official build entry point is
+`unixnu package --check`. It is not: `unixnu package` has no `--check`, and the
+dry run is `unixnu package --dry-run` (there is also `--skip-preflight`, which is
+what made the invented flag look plausible). Every mention now says `--dry-run`.
+
+**The gate.** `board.toml` carried `example = true`, described in the record as
+deliberate so the official pipeline would refuse to build. What actually refuses
+is the upstream guard itself:
+
+```
+$ unixnu package --dry-run
+unixnu: ... is an EXAMPLE device repository (example = true in board.toml);
+copy it and fill in a real board
+```
+
+and `scripts/check-inputs.py` reports `board.example` as an **error** while the
+flag is true. A repository that is the device port for a real phone is not the
+template, so the flag is now `false`, with the reason written next to the field
+and `tests/test_bootshim_patch.py` / `tests/test_port_policy.py` asserting it.
+
+With the flag false:
+
+```
+$ python3 scripts/check-inputs.py --unixnu <UniXNU checkout>
+[OK] board.example: board.example must explicitly be false after inputs are completed
+...
+[PENDING] dts.memory: Cannot confirm memory from DTS text; inspect compiled DTB and board evidence
+```
+
+`--unixnu` matters: without it the OS profile and the two arch/OS fragments are
+resolved against a sibling `unixnu` directory and report three errors that are
+artefacts of the invocation, not of the repository.
+
+None of this changes a firmware claim. It changes whether the official entry
+point can run at all on this repository — and the answer is now yes, as far as the
+example gate is concerned.

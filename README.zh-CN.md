@@ -84,7 +84,7 @@ python3 ../UniXNU/scripts/porting-record.py check --device . --base origin/main
 Mu-Silicium `onyx.toml` 的 `uefi_fd` 基址/尺寸、压缩设置或 header 版本漂移；`board.toml`
 的压缩设置与固件侧不一致；`onyx.dsc`/`onyx.fdf` 丢失 PE 对齐、`FdtLib` 映射、
 `-DONYX_FDT_HANDOFF=1` 开关或八个必需模块中的任何一个。没有 `UNIXNU_UEFI` 时它跳过并
-说明原因，因为 `unixnu package --check` 会在没有固件检出的机器上运行它。
+说明原因，因为 `unixnu package --dry-run` 会在没有固件检出的机器上运行它。
 
 移植记录检查由 CI 在每次推送时执行，且以 `origin/main` 为基准比较推送区间：改了受管路径
 却没同步更新该领域的 findings 会直接失败。`tests/test_porting_record.py` 跑的就是同一条

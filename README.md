@@ -98,7 +98,7 @@ hand edit and a missing file — and refuses a Mu-Silicium `onyx.toml` whose
 compression setting that disagrees with the firmware's, and an `onyx.dsc`/`onyx.fdf`
 that lost the PE alignment, the `FdtLib` mapping, the `-DONYX_FDT_HANDOFF=1` switch
 or one of the eight required modules. Without `UNIXNU_UEFI` it skips and says so,
-because `unixnu package --check` runs it on machines with no firmware checkout.
+because `unixnu package --dry-run` runs it on machines with no firmware checkout.
 
 The record check is run by CI on every push, and it compares the push range against
 `origin/main`: a change that touches an owned path without updating that area's

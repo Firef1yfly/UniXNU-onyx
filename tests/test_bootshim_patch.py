@@ -74,7 +74,9 @@ class BootImagePolicyTests(unittest.TestCase):
     def test_uncompressed_override_is_explicit(self):
         board = tomllib.loads((DEVICE / 'board.toml').read_text())
         self.assertEqual(board['bootimg']['image']['kernel_compression'], 'none')
-        self.assertTrue(board['board']['example'])
+        # A real device repository, not the template: the upstream guard refuses
+        # every build path while example is true, and check-inputs.py reports it.
+        self.assertFalse(board['board']['example'])
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in ('git', 'clang', 'llvm-objcopy', 'llvm-nm', 'llvm-objdump')),

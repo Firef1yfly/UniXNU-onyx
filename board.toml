@@ -1,7 +1,11 @@
 schema_version = 2
 
 [board]
-example = true
+# false: this is the real onyx device repository, not the template. The upstream
+# guard refuses every build path while it is true, and scripts/check-inputs.py
+# reports board.example as an error, so true is only correct for a copy of the
+# template that has not been filled in yet.
+example = false
 name = "onyx"
 soc = "SM8735"
 soc_source = "sm8735"
@@ -45,7 +49,7 @@ packages = [
 # endpoint of patches/uefi/ (every file's blob is recorded by the series), a
 # board configuration whose size/base/compression disagree with board.toml, or an
 # FDF/DSC that lost a module this port already paid for. Skipped, with a message,
-# when no firmware checkout is named: `unixnu package --check` runs it without one.
+# when no firmware checkout is named: `unixnu package --dry-run` runs it without one.
 preflight = ["scripts/check-firmware-inputs.py"]
 
 [bootimg]

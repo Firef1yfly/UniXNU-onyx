@@ -2,7 +2,7 @@
 """Fail closed before an EDK II build whose source tree is not the reviewed one.
 
 Runs as `[firmware] preflight` in board.toml, so `unixnu build firmware` (and
-`unixnu package --check`) calls it with `UNIXNU_UEFI` naming the Mu-Silicium
+`unixnu package --dry-run`) calls it with `UNIXNU_UEFI` naming the Mu-Silicium
 checkout and `UNIXNU_DEVICE` naming this repository.
 
 Two kinds of mistake are cheap to make and expensive to discover late: the
