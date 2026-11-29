@@ -130,6 +130,12 @@ Mu-Silicium 侧的改动以补丁序列形式维护在 [patches/uefi](patches/ue
 4. 进入可交互的 UniXNU 菜单，并导出一次 Advanced Logger 的二维码日志。
 5. 之后才去质证固件设备树、载荷卷大小与内核路径。
 
+如果镜像还没走到菜单就灰屏，定位靠计时而不是靠看画面：
+[scripts/onyx-dispatch-probe.py](scripts/onyx-dispatch-probe.py) 在一次构建里给一段派发窗口的
+每个模块前面都插一个标记，把一次 USB 离开时长换算成"派发停在了哪个模块"，且预测时间在开机
+之前就已写死（[docs/bringup/dispatch-window-20261129.json](docs/bringup/dispatch-window-20261129.json)，
+操作步骤见 [docs/bringup/ladder.md](docs/bringup/ladder.md)）。
+
 第一个里程碑的完成标准：同一镜像哈希连续三次冷启动进入可交互菜单，且每次都保存了
 日志。
 

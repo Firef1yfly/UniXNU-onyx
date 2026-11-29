@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "kind": "dispatch-window-probe",
+  "recorded": "2026-11-29T00:54:37Z",
+  "manifest": {
+    "schema_version": 1,
+    "checkout": "/home/firefly/\u6587\u6863/onyx-porting/Mu-Silicium",
+    "window": [
+      45,
+      55
+    ],
+    "stall_ms": 5000,
+    "anchor_stall_ms": 5000,
+    "anchor": {
+      "index": 2,
+      "module": "MdeModulePkg/Universal/PCD/Dxe/Pcd.inf",
+      "driver": "OnyxProbeDxe02"
+    },
+    "markers": [
+      {
+        "index": 45,
+        "module": "Binaries/onyx/QcomPkg/Drivers/VcsDxe/VcsDxe.inf",
+        "driver": "OnyxProbeDxe45"
+      },
+      {
+        "index": 46,
+        "module": "Binaries/onyx/QcomPkg/Drivers/ClockDxe/ClockDxe.inf",
+        "driver": "OnyxProbeDxe46"
+      },
+      {
+        "index": 47,
+        "module": "Binaries/onyx/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf",
+        "driver": "OnyxProbeDxe47"
+      },
+      {
+        "index": 48,
+        "module": "Binaries/onyx/QcomPkg/Drivers/ICBDxe/ICBDxe.inf",
+        "driver": "OnyxProbeDxe48"
+      },
+      {
+        "index": 49,
+        "module": "Binaries/onyx/QcomPkg/Drivers/SmemDxe/SmemDxe.inf",
+        "driver": "OnyxProbeDxe49"
+      },
+      {
+        "index": 50,
+        "module": "MdeModulePkg/Universal/BdsDxe/BdsDxe.inf",
+        "driver": "OnyxProbeDxe50"
+      },
+      {
+        "index": 51,
+        "module": "Binaries/onyx/QcomPkg/Drivers/RscDxe/RscDxe.inf",
+        "driver": "OnyxProbeDxe51"
+      },
+      {
+        "index": 52,
+        "module": "Binaries/onyx/QcomPkg/Drivers/BatterySecretDxe/ac_slg/OneWireDxe.inf",
+        "driver": "OnyxProbeDxe52"
+      },
+      {
+        "index": 53,
+        "module": "Binaries/onyx/QcomPkg/Drivers/BatterySecretDxe/maxim_ds28e30/Ds28e30Dxe.inf",
+        "driver": "OnyxProbeDxe53"
+      },
+      {
+        "index": 54,
+        "module": "EmbeddedPkg/SimpleTextInOutSerial/SimpleTextInOutSerial.inf",
+        "driver": "OnyxProbeDxe54"
+      },
+      {
+        "index": 55,
+        "module": "MdeModulePkg/Universal/PrintDxe/PrintDxe.inf",
+        "driver": "OnyxProbeDxe55"
+      }
+    ],
+    "modules": {
+      "44": "Binaries/onyx/QcomPkg/Drivers/ULogDxe/ULogDxe.inf",
+      "45": "Binaries/onyx/QcomPkg/Drivers/VcsDxe/VcsDxe.inf",
+      "46": "Binaries/onyx/QcomPkg/Drivers/ClockDxe/ClockDxe.inf",
+      "47": "Binaries/onyx/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf",
+      "48": "Binaries/onyx/QcomPkg/Drivers/ICBDxe/ICBDxe.inf",
+      "49": "Binaries/onyx/QcomPkg/Drivers/SmemDxe/SmemDxe.inf",
+      "50": "MdeModulePkg/Universal/BdsDxe/BdsDxe.inf",
+      "51": "Binaries/onyx/QcomPkg/Drivers/RscDxe/RscDxe.inf",
+      "52": "Binaries/onyx/QcomPkg/Drivers/BatterySecretDxe/ac_slg/OneWireDxe.inf",
+      "53": "Binaries/onyx/QcomPkg/Drivers/BatterySecretDxe/maxim_ds28e30/Ds28e30Dxe.inf",
+      "54": "EmbeddedPkg/SimpleTextInOutSerial/SimpleTextInOutSerial.inf",
+      "55": "MdeModulePkg/Universal/PrintDxe/PrintDxe.inf"
+    },
+    "baseline_seconds": 44.0,
+    "tolerance_seconds": 2.0
+  },
+  "artefacts": {
+    "fd": {
+      "sha256": "d8147cf04532f2c0c35ee3f6e8afbafc2291284c1b3fbe358a5318e13f40f80c",
+      "bytes": 3145728,
+      "inner_ffs": 122,
+      "probe_markers": 12
+    },
+    "image": {
+      "path": "out/onyx-diag-window.img",
+      "bytes": 20779008,
+      "sha256": "5abb1591d93ff3a02630b556677082044ee425d81b2c9282faa84ec40f35272f",
+      "text_offset": 0,
+      "kernel_field_fd_sha256": "d8147cf04532f2c0c35ee3f6e8afbafc2291284c1b3fbe358a5318e13f40f80c"
+    }
+  },
+  "predictions": [
+    {
+      "seconds_if_markers_ran": 0,
+      "usb_away_seconds": 49.0,
+      "culprit_index": 44,
+      "culprit": "Binaries/onyx/QcomPkg/Drivers/ULogDxe/ULogDxe.inf",
+      "verdict": "the stop is before the window, in module 44 (Binaries/onyx/QcomPkg/Drivers/ULogDxe/ULogDxe.inf); the window needs moving earlier"
+    },
+    {
+      "seconds_if_markers_ran": 1,
+      "usb_away_seconds": 54.0,
+      "culprit_index": 45,
+      "culprit": "Binaries/onyx/QcomPkg/Drivers/VcsDxe/VcsDxe.inf",
+      "verdict": "the stop is in module 45 (Binaries/onyx/QcomPkg/Drivers/VcsDxe/VcsDxe.inf)"
+    },
+    {
+      "seconds_if_markers_ran": 2,
+      "usb_away_seconds": 59.0,
+      "culprit_index": 46,
+      "culprit": "Binaries/onyx/QcomPkg/Drivers/ClockDxe/ClockDxe.inf",
+      "verdict": "the stop is in module 46 (Binaries/onyx/QcomPkg/Drivers/ClockDxe/ClockDxe.inf)"
+    },
+    {
+      "seconds_if_markers_ran": 3,
+      "usb_away_seconds": 64.0,
+      "culprit_index": 47,
+      "culprit": "Binaries/onyx/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf",
+      "verdict": "the stop is in module 47 (Binaries/onyx/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf)"
+    },
+    {
+      "seconds_if_markers_ran": 4,
+      "usb_away_seconds": 69.0,
+      "culprit_index": 48,
+      "culprit": "Binaries/onyx/QcomPkg/Drivers/ICBDxe/ICBDxe.inf",
+      "verdict": "the stop is in module 48 (Binaries/onyx/QcomPkg/Drivers/ICBDxe/ICBDxe.inf)"
+    },
+    {
+      "seconds_if_markers_ran": 5,
+      "usb_away_seconds": 74.0,
+      "culprit_index": 49,
+      "culprit": "Binaries/onyx/QcomPkg/Drivers/SmemDxe/SmemDxe.inf",
+      "verdict": "the stop is in module 49 (Binaries/onyx/QcomPkg/Drivers/SmemDxe/SmemDxe.inf)"
+    },
+    {
+      "seconds_if_markers_ran": 6,
+      "usb_away_seconds": 79.0,
+      "culprit_index": 50,
+      "culprit": "MdeModulePkg/Universal/BdsDxe/BdsDxe.inf",
+      "verdict": "the stop is in module 50 (MdeModulePkg/Universal/BdsDxe/BdsDxe.inf)"
+    },
+    {
+      "seconds_if_markers_ran": 7,
+      "usb_away_seconds": 84.0,
+      "culprit_index": 51,
+      "culprit": "Binaries/onyx/QcomPkg/Drivers/RscDxe/RscDxe.inf",
+      "verdict": "the stop is in module 51 (Binaries/onyx/QcomPkg/Drivers/RscDxe/RscDxe.inf)"
+    },
+    {
+      "seconds_if_markers_ran": 8,
+      "usb_away_seconds": 89.0,
+      "culprit_index": 52,
+      "culprit": "Binaries/onyx/QcomPkg/Drivers/BatterySecretDxe/ac_slg/OneWireDxe.inf",
+      "verdict": "the stop is in module 52 (Binaries/onyx/QcomPkg/Drivers/BatterySecretDxe/ac_slg/OneWireDxe.inf)"
+    },
+    {
+      "seconds_if_markers_ran": 9,
+      "usb_away_seconds": 94.0,
+      "culprit_index": 53,
+      "culprit": "Binaries/onyx/QcomPkg/Drivers/BatterySecretDxe/maxim_ds28e30/Ds28e30Dxe.inf",
+      "verdict": "the stop is in module 53 (Binaries/onyx/QcomPkg/Drivers/BatterySecretDxe/maxim_ds28e30/Ds28e30Dxe.inf)"
+    },
+    {
+      "seconds_if_markers_ran": 10,
+      "usb_away_seconds": 99.0,
+      "culprit_index": 54,
+      "culprit": "EmbeddedPkg/SimpleTextInOutSerial/SimpleTextInOutSerial.inf",
+      "verdict": "the stop is in module 54 (EmbeddedPkg/SimpleTextInOutSerial/SimpleTextInOutSerial.inf)"
+    },
+    {
+      "seconds_if_markers_ran": 11,
+      "usb_away_seconds": 104.0,
+      "culprit_index": 55,
+      "culprit": "MdeModulePkg/Universal/PrintDxe/PrintDxe.inf",
+      "verdict": "the stop is at or after the last window module (MdeModulePkg/Universal/PrintDxe/PrintDxe.inf): the window needs extending"
+    }
+  ],
+  "measured": null,
+  "note": "Every marker prints its index on the panel and stalls five seconds, so the end-to-end USB time grows one step per marker that ran. The table is written before the boot: a reading that does not land on a step falsifies the method rather than picking the nearest module."
+}

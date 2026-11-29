@@ -151,6 +151,14 @@ targets the UniXNU tree, which `git apply` reaches only with `--directory=packag
 5. Only then qualify the firmware device tree, the payload volume size and the
    kernel path.
 
+If the image stops short of the menu and the panel goes grey, the stop is located
+by timing, not by reading pixels: [scripts/onyx-dispatch-probe.py](scripts/onyx-dispatch-probe.py)
+places a marker in front of every module of a dispatch window in one build and
+turns a single USB-away measurement into the module the dispatch stopped in, with
+the predicted times written down before the boot
+([docs/bringup/dispatch-window-20261129.json](docs/bringup/dispatch-window-20261129.json),
+procedure in [docs/bringup/ladder.md](docs/bringup/ladder.md)).
+
 The first milestone is complete when the same image hash cold-boots to an
 interactive menu three consecutive times with a log saved for each run.
 

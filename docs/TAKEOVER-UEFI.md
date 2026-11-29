@@ -859,6 +859,16 @@ That the window starts right at `BdsDxe` is worth stating plainly: if the stop i
 BDS itself, the hand-off library has never had a chance to run, and the next
 round is a BDS problem rather than a boot-manager one.
 
+The next measurement does not walk the window one module per boot. `Stall()` is
+monotonic and markers are independent, so `scripts/onyx-dispatch-probe.py` places
+a marker in front of all eleven modules at once, each printing its name on the
+panel and stalling five seconds: the end-to-end USB time then grows by one step
+per marker that ran, and the number of steps is the module the dispatch stopped
+in (`docs/bringup/ladder.md`). A known-good anchor at the second module of the
+volume separates "the stop is in the first window module" from "this build did
+not run at all" - the same failure mode that produced the wrong watchdog
+conclusion above, when a probe that never executed was read as a deadline.
+
 ### Rebound artefacts
 
 FD `68480dadce7a3370aae899fc106b90a144c48026808909de1b50dfe75d1fd3ee`
@@ -872,6 +882,30 @@ Every diagnostic probe was removed from the source before this pack: no stall in
 either boot-manager hook, no `OnyxWatchdogDxe`, no `OnyxLateMarkerDxe`, and
 `Include/DXE.inc` is back to its reviewed content. The probes exist only as
 images under `out/onyx-diag-*.img`.
+
+### The dispatch-window probe, built and not yet run
+
+The one-shot probe of that window is built and bound to its own hashes; it has
+not been booted. `scripts/onyx-dispatch-probe.py` inserted twelve markers into
+`Include/DXE.inc` (one anchor in front of `Pcd.inf`, then one in front of each of
+`VcsDxe`..`PrintDxe`), the volume carries all twelve `ONYX-PROBE: marker` strings
+inside its LZMA-compressed inner FV beside the unchanged 13 `ONYX-BOOT: ac: `
+markers and the single `[Bds] Unable to boot!`, and the inner FV holds 122 FFS
+files instead of 110. The tree was reverted afterwards and
+`scripts/check-firmware-inputs.py` passes again on it, so the probe tree is
+distinguishable from the reviewed one by that command alone.
+
+- FD `d8147cf04532f2c0c35ee3f6e8afbafc2291284c1b3fbe358a5318e13f40f80c`,
+  3,145,728 bytes, shelved as `out/onyx-diag-window.fd`; it passes
+  `scripts/accept-firmware.py` with the same nine required modules.
+- Image `out/onyx-diag-window.img`, 20,779,008 bytes, SHA-256
+  `5abb1591d93ff3a02630b556677082044ee425d81b2c9282faa84ec40f35272f`,
+  `text_offset` zeroed, and its kernel field re-hashes to that FD at shim offset
+  256.
+- `docs/bringup/dispatch-window-20261129.json` holds the placement, the hashes
+  and the twelve predicted USB-away times, one per number of markers that ran,
+  written before the boot. A reading that lands between two steps falsifies the
+  method instead of being rounded to the nearest module.
 
 ### Method note worth keeping
 

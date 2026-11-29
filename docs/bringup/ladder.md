@@ -108,6 +108,55 @@ time:
   with a watchdog reset. The verdict is derived from the polled device-presence
   sequence, not from pixels and not from the transfer string.
 
+## Locating a dispatch stop in one boot
+
+The grey panel cannot say which driver the DXE dispatch stopped in, and the
+dispatch list is eighty modules long. `scripts/onyx-dispatch-probe.py` answers it
+with the same two signals the ladder already uses - the module order in the
+volume and how long the board stays off USB - but it places a whole window of
+markers at once instead of moving one marker per build and per boot.
+
+```sh
+# 1. Host-side only. Put a marker in front of every module of the window, plus
+#    an anchor known to run, and keep the originals under .onyx-dispatch-probe/.
+python3 scripts/onyx-dispatch-probe.py --mu ../Mu-Silicium apply --window 45-55
+
+# 2. Build the volume and pack it exactly like any other image, then boot it
+#    through the ladder with its own hash.
+```
+
+Every marker prints `ONYX-PROBE: marker NN, stall 5000 ms before <module>` and
+then stalls for five seconds. `Stall()` is monotonic, so the end-to-end USB time
+grows by one step per marker that actually ran, and the count of steps is the
+index of the module the dispatch stopped in:
+
+```sh
+# 3. One stopwatch reading, turned into a module name.
+python3 scripts/onyx-dispatch-probe.py --mu ../Mu-Silicium decode --seconds 74
+```
+
+The anchor is what makes a single reading trustworthy. A build that stalls
+nowhere and a build whose first window marker never ran both come back at the
+baseline of 44 s; the anchor sits at the second module of the volume, is known to
+run, and adds its own stall, so "baseline plus the anchor alone" means *the stop
+is in the first window module* rather than *this build is broken*. The decoder
+also returns the residual against the expected total, flags a reading that does
+not land on a step, and refuses a reading below the baseline, which is the
+signature of an image that never executed.
+
+`revert` restores `Include/DXE.inc` and `onyx.dsc` byte for byte - the second is
+already modified by `patches/uefi/`, so a `git checkout` is not enough - and
+deletes the generated drivers. Run `scripts/check-firmware-inputs.py` before
+`apply`: with the markers in place the preflight refuses the checkout, correctly,
+because the probe tree is not the reviewed one. The probe image therefore belongs
+to its own hash and to no milestone claim.
+
+A decoded module is *where* the dispatch stopped, not *why*. It says nothing
+about whether that module hung, asserted or reset the board; the next step reads
+that module. `tests/test_onyx_dispatch_probe.py` covers the placement, the revert
+guarantee and the arithmetic, including the two 2026-11-29 readings that
+established there is no fixed watchdog.
+
 ## The positive control
 
 Before trusting a negative result from a real image, run a shim that branches to
