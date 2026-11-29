@@ -1,7 +1,7 @@
 {
-  "artifact": "/home/firefly/\u6587\u6863/onyx-porting/Mu-Silicium/Build/onyxPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd",
+  "artifact": "/home/firefly/\u6587\u6863/onyx-porting/out/onyx-diag-preboot.fd",
   "fd_bytes": 3145728,
-  "fd_sha256": "68480dadce7a3370aae899fc106b90a144c48026808909de1b50dfe75d1fd3ee",
+  "fd_sha256": "37383e5dc839b4cc6704ff647f8ec4bef18f8cf35fc01f9dcbc9bcd05cec129c",
   "hardware_tested": false,
   "modules": {
     "AdvancedLogDxe": {
@@ -9,7 +9,7 @@
       "guid": "8D4E7F50-3A2C-4C9A-9E1B-50C4C8472D41",
       "inf": "/home/firefly/\u6587\u6863/onyx-porting/UniXNU/package/UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf",
       "inf_sha256": "77dced57e7fad55121dbab8241db5bf92e2f31e396925bac91b65d2e5649b2de",
-      "offset": 6261824,
+      "offset": 6364504,
       "size": 57446,
       "type": 7
     },
@@ -18,7 +18,7 @@
       "guid": "1B64AF87-8415-4B57-9B16-680D70913B9F",
       "inf": "/home/firefly/\u6587\u6863/onyx-porting/UniXNU/drivers/DarwinBoot/DarwinBootPkg/Driver/DarwinBoot.inf",
       "inf_sha256": "0827d4e59e33699db53d143dd1d6e0c813046b68060a5e78de453b1ba32b4617",
-      "offset": 6532520,
+      "offset": 6594144,
       "size": 57398,
       "type": 7
     },
@@ -27,7 +27,7 @@
       "guid": "6B38F7B4-AD98-40E9-9093-ACA2B5A253C4",
       "inf": "/home/firefly/\u6587\u6863/onyx-porting/Mu-Silicium/Mu_Basecore/MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf",
       "inf_sha256": "13fa0fcf526b6623e5ce7b5f13773a0ca9ec15a8f338b5f82e46b3e0ad1ba977",
-      "offset": 2286568,
+      "offset": 2319432,
       "size": 41012,
       "type": 7
     },
@@ -36,7 +36,7 @@
       "guid": "CD3BAFB6-50FB-4FE8-8E4E-AB74D2C1A600",
       "inf": "/home/firefly/\u6587\u6863/onyx-porting/Mu-Silicium/Mu_Basecore/MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf",
       "inf_sha256": "4e23b5bfc748561a435cc8ca67c4844659c887ed8b41e11c6e0549a888ac006d",
-      "offset": 2442376,
+      "offset": 2475240,
       "size": 32822,
       "type": 7
     },
@@ -45,7 +45,7 @@
       "guid": "961578FE-B6B7-44C3-AF35-6BC705CD2B1F",
       "inf": "/home/firefly/\u6587\u6863/onyx-porting/Mu-Silicium/Mu_Basecore/FatPkg/EnhancedFatDxe/Fat.inf",
       "inf_sha256": "8995f1a49dbdc02298a0817b43920e751c6e30eaef487146b4953417352b206b",
-      "offset": 2376800,
+      "offset": 2409664,
       "size": 65576,
       "type": 7
     },
@@ -54,7 +54,7 @@
       "guid": "1FA1F39E-FEFF-4AAE-BD7B-38A070A3B609",
       "inf": "/home/firefly/\u6587\u6863/onyx-porting/Mu-Silicium/Mu_Basecore/MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf",
       "inf_sha256": "91fb1a154796ccaac93aa761c88c5ee0b5d2073dd729d54e9afa410a289f3603",
-      "offset": 2327584,
+      "offset": 2360448,
       "size": 49210,
       "type": 7
     },
@@ -63,7 +63,7 @@
       "guid": "9B665204-A133-47A2-9396-9E2B370A4E25",
       "inf": "/home/firefly/\u6587\u6863/onyx-porting/UniXNU/package/UniXNUPkg/Application/UniXNU/UniXNU.inf",
       "inf_sha256": "8afae643b8f99a923e9c89ed371538f15895ab974a639e894da9a36f7fc5efad",
-      "offset": 6401400,
+      "offset": 6463024,
       "size": 131120,
       "type": 9
     },
@@ -72,7 +72,7 @@
       "guid": "29B950CF-586D-49EA-9D71-F88645CCDAF6",
       "inf": "/home/firefly/\u6587\u6863/onyx-porting/UniXNU/package/UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf",
       "inf_sha256": "4b4599e3f53ce3aa50a28dc658c3b02948da1234e12499bc1c9f31f6c8a36331",
-      "offset": 6360328,
+      "offset": 6421952,
       "size": 41072,
       "type": 7
     },
@@ -81,20 +81,21 @@
       "guid": "75CA63AD-FBAE-4A06-92A0-F937C671251D",
       "inf": "/home/firefly/\u6587\u6863/onyx-porting/UniXNU/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf",
       "inf_sha256": "844b6538f609a43a4f3ec5c8f927feb13f588854054eb6a4f13a855653dbb76f",
-      "offset": 6319272,
+      "offset": 4697280,
       "size": 41050,
       "type": 7
     }
   },
   "nested_fv": {
-    "compressed_bytes": 1271876,
+    "compressed_bytes": 1274283,
     "compression_guid": "EE4E5898-3914-4259-9D6E-DC7BD79403CF",
-    "decoded_bytes": 8605704,
-    "inner_ffs_count": 110,
-    "inner_fv_length": 8605696,
+    "decoded_bytes": 8667144,
+    "inner_ffs_count": 112,
+    "inner_fv_length": 8667136,
     "wrapper_ffs_guid": "9E21FD93-9C72-4C15-8C4B-E77F1DB2D792",
     "wrapper_prefix_bytes": 8
   },
+  "note": "Manifest of the volume that the next device attempt is bound to. Regenerated from the FD bytes, never from a build listing. It proves structure and module presence; it says nothing about authentication, dispatch or a boot. Earlier manifests named in the record - 68480dad, 7ca3fe22, fdc70a6b, 13fb233b, 793be978 and the rest - were volumes of the same series at earlier patch endpoints.",
   "notice": "Host-side FD structure/module check only; no firmware build, authenticity, device boot, or log export is proven.",
   "outer_fv": {
     "ffs_count": 6,
@@ -110,7 +111,7 @@
     "uefi": {
       "dirty": true,
       "head": "1d0f1e41018b2519ab9b41b60ac073453e346ba0",
-      "status_lines": 19
+      "status_lines": 14
     },
     "unixnu": {
       "dirty": true,
