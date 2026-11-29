@@ -112,5 +112,35 @@
     ],
     "result": "exit 0; FD 14785e103716f9dedb736bee165f009caf56a010dd3284d40fb0d2074f569087 (3,145,728 bytes) with the same 112 inner FFS files, the same module order and the same 14 ONYX-PREBOOT markers as the bound artefact, and 400 differing bytes across 50 modules, all inside the RSDS CodeView signatures",
     "why_it_matters": "the official entry point now runs end to end on this repository; before board.example was turned off it refused to start at all"
+  },
+  "handoff_chain": {
+    "why_here": "0018 makes the payload volume a dependency of the module that starts the menu, so the chain that produces it was checked link by link on the host.",
+    "links": [
+      {
+        "link": "BootShim keeps the bootloader x0",
+        "where": "patches/uefi/0007 (BootShim.S): the loaded image size is written, x0 is left alone"
+      },
+      {
+        "link": "SEC validates x0 and publishes the entry-argument HOB",
+        "where": "Silicon/Silicium/SiliciumPkg/Sec/Sec.c under #ifdef ONYX_FDT_HANDOFF: BuildGuidDataHob only when HandoffValid, otherwise it logs that the payload will be absent instead of downgrading silently"
+      },
+      {
+        "link": "the HOB GUID matches on both sides",
+        "where": "Sec.c and package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c carry the same DAEE82E6-8090-4E72-BFB9-78C13CD4E359 literal; tests/test_handoff_contract.py fails if they ever differ (verified by mutating the driver copy)"
+      },
+      {
+        "link": "the tree carries the initrd range",
+        "where": "the packed evidence/20261128/runtime-full.dtb has /chosen/linux,initrd-start = 0xb5921000 and linux,initrd-end = 0xb7ffeb18, the same values the SEC validator rounds up to 0xb8000000 inside the Kernel reservation"
+      },
+      {
+        "link": "the driver publishes BlockIo and DevicePath",
+        "where": "UniXNURamDiskDxe.c: gEfiBlockIoProtocolGuid and gEfiDevicePathProtocolGuid, [Depex] TRUE"
+      },
+      {
+        "link": "FAT binds and the menu finds its configuration",
+        "where": "Fat (inner FV 39) is dispatched before; the pre-boot module connects the BlockIo handles, and UniXNULib/Config.c scans SimpleFileSystem for \\EFI\\UniXNU\\unixnu.toml"
+      }
+    ],
+    "what_is_still_unproven": "every link was read, parsed or compared on the host; none of it has run on the phone. A boot that logs 'filesystems after connect: 0' says the chain broke at the ramdisk link, not which link inside it."
   }
 }
