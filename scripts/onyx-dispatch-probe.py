@@ -452,19 +452,39 @@ def apply_gates(mu: Path, anchor_stall_ms: int = ANCHOR_STALL_MS) -> dict:
 
 
 def apply_hold(mu: Path, name: str = 'OnyxHoldDxe',
-               depex: str = 'gEfiGraphicsOutputProtocolGuid') -> dict:
+               depex: str | None = None,
+               after: str | None = None) -> dict:
     """Place the one driver that freezes the panel instead of letting it go grey.
 
     The dependency is the graphics output protocol because a hold that fires
     before the framebuffer exists would freeze a dark screen - the same useless
     outcome as the reset, only harder to recover from.
+
+    `after` places the driver directly below a named module and leaves the
+    dependency at TRUE, which answers a different question than the GOP gate
+    does: the gate proves the framebuffer exists, while "hold after X" proves
+    that X itself returned. Placed below the module that starts the application,
+    a hold that fires puts that module's own log on a panel that stays - and a
+    hold that never fires puts a reset there instead, which is the signature of
+    that module hanging inside its entry point.
     """
     mu = _resolved(mu)
     if _state(mu).exists():
         raise ProbeError(f'{mu / STATE_DIR} exists; run revert first')
-    planned = plan(mu, (ANCHOR_INDEX, ANCHOR_INDEX))
-    if not planned['anchor']:
-        raise ProbeError(f'{mu / DXE_INC}: no module at position {ANCHOR_INDEX}')
+    if depex is None:
+        # A gated hold answers "when did this protocol appear"; a hold placed below
+        # a module has to depend on nothing, or it reports the gate instead of the
+        # module's return.
+        depex = 'TRUE' if after is not None else 'gEfiGraphicsOutputProtocolGuid'
+    if after is None:
+        planned = plan(mu, (ANCHOR_INDEX, ANCHOR_INDEX))
+        if not planned['anchor']:
+            raise ProbeError(f'{mu / DXE_INC}: no module at position {ANCHOR_INDEX}')
+        anchor_module = planned['anchor']['module']
+    else:
+        anchor_module = after
+        if not all_inf_lines_of(mu, after):
+            raise ProbeError(f'{mu / DXE_INC}: no INF for {after!r}')
 
     state = _state(mu)
     state.mkdir()
@@ -489,12 +509,18 @@ def apply_hold(mu: Path, name: str = 'OnyxHoldDxe',
     (target / f'{name}.inf').write_text(inf)
 
     lines = (mu / DXE_INC).read_text().splitlines(keepends=True)
-    at = inf_positions_of(mu, planned['anchor']['module'])
+    positions = all_inf_lines_of(mu, anchor_module)
+    # With `after`, every INF line naming that module is a candidate; the last one
+    # is used because an !if build switch may mention the same module twice and
+    # the hold belongs below the copy the build actually takes.
+    at = positions[-1] + 1 if after is not None else positions[0]
     rebuilt = []
     for lineno, line in enumerate(lines):
         if lineno == at:
             rebuilt.append(f"  INF onyxPkg/Drivers/{name}/{name}.inf\n")
         rebuilt.append(line)
+    if at >= len(lines):
+        rebuilt.append(f"  INF onyxPkg/Drivers/{name}/{name}.inf\n")
     (mu / DXE_INC).write_text(''.join(rebuilt))
 
     dsc_text = (mu / DSC).read_text()
@@ -508,6 +534,7 @@ def apply_hold(mu: Path, name: str = 'OnyxHoldDxe',
         'mode': 'hold',
         'checkout': str(mu),
         'anchor': None,
+        'placed_after': anchor_module,
         'markers': [{'driver': name, 'depex': depex}],
         'baseline_seconds': BASELINE_SECONDS,
         'tolerance_seconds': TOLERANCE_SECONDS,
@@ -517,6 +544,17 @@ def apply_hold(mu: Path, name: str = 'OnyxHoldDxe',
     }
     (state / MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n')
     return manifest
+
+
+def all_inf_lines_of(mu: Path, module: str) -> list:
+    """Every line number whose INF line names `module` (order preserved)."""
+    text = (mu / DXE_INC).read_text().splitlines()
+    found = []
+    for lineno, line in enumerate(text):
+        match = INF_RE.match(line)
+        if match and match.group(1) == module:
+            found.append(lineno)
+    return found
 
 
 def inf_positions_of(mu: Path, module: str) -> int:
@@ -710,7 +748,13 @@ def main(argv: list[str]) -> int:
     p_hold = sub.add_parser(
         'hold', help='insert the driver that freezes the panel instead of resetting')
     p_hold.add_argument('--name', default='OnyxHoldDxe')
-    p_hold.add_argument('--depex', default='gEfiGraphicsOutputProtocolGuid')
+    p_hold.add_argument('--depex', default=None,
+                        help='dependency expression; default gEfiGraphicsOutputProtocolGuid, '
+                             'or TRUE when --after is given')
+    p_hold.add_argument(
+        '--after', default=None,
+        help='place the hold directly below this module and depend on nothing, so a '
+             'hold that fires proves that module returned and a reset proves it did not')
 
     sub.add_parser('revert', help='restore the checkout byte for byte')
 
@@ -743,9 +787,10 @@ def main(argv: list[str]) -> int:
         elif args.command == 'hold':
             if mu is None:
                 parser.error('--mu or UNIXNU_UEFI is required')
-            manifest = apply_hold(_resolved(mu), args.name, args.depex)
+            manifest = apply_hold(_resolved(mu), args.name, args.depex, args.after)
             print(json.dumps({'driver': manifest['markers'][0]['driver'],
-                              'depex': manifest['markers'][0]['depex']}, indent=2))
+                              'depex': manifest['markers'][0]['depex'],
+                              'placed_after': manifest['placed_after']}, indent=2))
         elif args.command == 'revert':
             if mu is None:
                 parser.error('--mu or UNIXNU_UEFI is required')

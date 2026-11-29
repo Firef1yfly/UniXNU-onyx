@@ -404,6 +404,56 @@ class HoldTests(unittest.TestCase):
         self.assertIn("does not return to USB", self.manifest["note"])
 
 
+class HoldAfterTests(unittest.TestCase):
+    """`hold --after X` turns a reset into a reading about module X."""
+
+    MODULE = "Binaries/onyx/QcomPkg/Drivers/ClockDxe/ClockDxe.inf"
+
+    def setUp(self):
+        self.tree = Tree()
+        self.manifest = PROBE.apply_hold(self.tree.root, after=self.MODULE)
+
+    def tearDown(self):
+        PROBE.revert(self.tree.root)
+        self.tree.close()
+
+    def test_the_hold_lands_directly_below_the_named_module(self):
+        lines = [line.strip() for line in self.tree.dxe_inc().splitlines()]
+        module = lines.index(f"INF {self.MODULE}")
+        self.assertEqual(lines[module + 1],
+                         "INF onyxPkg/Drivers/OnyxHoldDxe/OnyxHoldDxe.inf",
+                         "the hold must sit below the module whose return it tests")
+
+    def test_it_depends_on_nothing_when_it_is_placed_after_a_module(self):
+        inf = (self.tree.root / PROBE.DRIVERS / "OnyxHoldDxe"
+               / "OnyxHoldDxe.inf").read_text()
+        self.assertEqual(inf.split("[Depex]")[1].strip(), "TRUE",
+                         "a gated hold would report the gate, not that the module returned")
+
+    def test_the_manifest_names_the_placement_so_the_reading_is_reproducible(self):
+        self.assertEqual(self.manifest["placed_after"], self.MODULE)
+
+    def test_an_unknown_module_is_refused_before_anything_is_edited(self):
+        tree = Tree()
+        self.addCleanup(tree.close)
+        before = tree.dxe_inc()
+        with self.assertRaises(PROBE.ProbeError) as caught:
+            PROBE.apply_hold(tree.root, after="Binaries/onyx/QcomPkg/Drivers/Nope/Nope.inf")
+        self.assertIn("no INF for", str(caught.exception))
+        self.assertEqual(tree.dxe_inc(), before)
+        self.assertFalse((tree.root / PROBE.STATE_DIR).exists(),
+                         "a refused run must not leave probe state behind")
+
+    def test_the_default_still_waits_for_the_framebuffer(self):
+        tree = Tree()
+        self.addCleanup(tree.close)
+        manifest = PROBE.apply_hold(tree.root)
+        PROBE.revert(tree.root)
+        self.assertEqual(manifest["markers"][0]["depex"], "gEfiGraphicsOutputProtocolGuid")
+        self.assertEqual(manifest["placed_after"],
+                         "MdeModulePkg/Universal/PCD/Dxe/Pcd.inf")
+
+
 class GateDecodeTests(unittest.TestCase):
     def setUp(self):
         self.tree = Tree()
