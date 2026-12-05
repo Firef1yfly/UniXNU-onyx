@@ -1,0 +1,121 @@
+# onyx port 0026: timeline codes for the paint failures, and a visible outcome
+#   window
+#
+# Scope: OnyxPreBootDxe.c, the paint helper, the scan stall, and the entry
+#   point's outcome path.
+# Why: the 0025 entry-steps image ran (ladder-20261205T120250Z, image
+#   c5ae3750): away_s 66.926 against the 0024-shape baseline of 60.05 - about
+#   two completed 3 s volume probes - and the operator still saw no colour at
+#   all, not even the white painted before anything else. Two completed probes
+#   prove the module ran through the scan; the missing white proves the paint
+#   channel is dead. What is not known is which link is dead: LocateProtocol
+#   finding no GOP, an unusable mode, or a refused Blt. DEBUG cannot say it -
+#   the console has already claimed the framebuffer by the time this module
+#   runs - so the failures now cost timeline seconds: 4 s per paint with no
+#   usable GOP, 5 s per paint with an unusable mode, 7 s per refused Blt, and
+#   0 s when the paint lands.
+# The outcome window: the console driver can only clear this framebuffer after
+#   this module returns, so 20 s of stall after the outcome colour is the one
+#   window in which the last colour is visible and photographable; its +20 s
+#   also says the module returned - a hang upstream never reaches it.
+# The scan stall becomes cumulative: probe Index costs 3 + Index seconds, so N
+#   completed probes add 3N + N*(N-1)/2, a total every N owns alone.
+# Effect on the artefact: no new colour, no new module; the timeline carries
+#   the readings. A later patch retracts every stall once the stop is named.
+# Limits: the codes say which link failed and where the sequence stopped, not
+#   why; a paint that lands but is later erased still costs 0 s and is only
+#   visible through the outcome window.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index 6d906f0..34c73ed 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -123,12 +123,11 @@ FindApplicationVolume (
+     }
+ 
+     //
+-    // Three seconds per probed volume: the away-from-fastboot time grows one
+-    // step per probe that COMPLETED, so a hang inside one volume's ReadFile
+-    // stops the clock at that volume - a reading the panel colours cannot give
+-    // when the stop is inside the very call they would follow.
++    // Cumulative seconds per probed volume: probe Index costs 3 + Index, so N
++    // completed probes add 3N + N*(N-1)/2 - a total every N owns alone, wide
++    // enough to survive the sampling resolution.
+     //
+-    gBS->Stall (3 * 1000 * 1000);
++    gBS->Stall ((3 + Index) * 1000 * 1000);
+   }
+ 
+   FreePool (Handles);
+@@ -354,6 +353,18 @@ ReportByColour (
+   Gop    = NULL;
+   Status = gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid, NULL, (VOID **)&Gop);
+   if (EFI_ERROR (Status) || (Gop == NULL) || (Gop->Mode == NULL) || (Gop->Mode->Info == NULL)) {
++    //
++    // The timeline is the channel that survives: 4 s says the paint was
++    // attempted and no usable GOP was found, 5 s says GOP exists but its mode
++    // is unusable. A colour that never appears plus the matching step in
++    // away-from-fastboot names the dead link without needing a photograph.
++    //
++    if ((Gop == NULL) || EFI_ERROR (Status)) {
++      gBS->Stall (4 * 1000 * 1000);
++    } else {
++      gBS->Stall (5 * 1000 * 1000);
++    }
++
+     return;
+   }
+ 
+@@ -361,18 +372,25 @@ ReportByColour (
+   Colour.Green    = Green;
+   Colour.Blue     = Blue;
+   Colour.Reserved = 0;
+-  Gop->Blt (
+-         Gop,
+-         &Colour,
+-         EfiBltVideoFill,
+-         0,
+-         0,
+-         0,
+-         0,
+-         Gop->Mode->Info->HorizontalResolution,
+-         Gop->Mode->Info->VerticalResolution,
+-         0
+-         );
++  Status = Gop->Blt (
++                 Gop,
++                 &Colour,
++                 EfiBltVideoFill,
++                 0,
++                 0,
++                 0,
++                 0,
++                 Gop->Mode->Info->HorizontalResolution,
++                 Gop->Mode->Info->VerticalResolution,
++                 0
++                 );
++  if (EFI_ERROR (Status)) {
++    //
++    // 7 s says LocateProtocol found a GOP and the Blt was refused: the fix is
++    // a direct framebuffer write, not a search for the protocol.
++    //
++    gBS->Stall (7 * 1000 * 1000);
++  }
+ }
+ 
+ EFI_STATUS
+@@ -449,6 +467,15 @@ OnyxPreBootEntry (
+     ReportByColour (ONYX_REPORT_START_FAILED);
+   }
+ 
++  //
++  // Twenty seconds with the outcome colour on the screen: the console driver
++  // can only clear this framebuffer after this module returns, so the stall is
++  // the window in which the last colour is visible and photographable. The
++  // +20 s it adds to the timeline is also the reading that says the module
++  // returned at all - a hang upstream never reaches it.
++  //
++  gBS->Stall (20 * 1000 * 1000);
++
+   //
+   // Returning is the safe outcome: the dispatch continues into the modules that
+   // follow, and the boot is no worse than it was without this driver.

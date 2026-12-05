@@ -1,0 +1,46 @@
+{
+  "record_kind": "pre_registration",
+  "schema_version": 1,
+  "created_utc": "2026-12-05T12:20:00Z",
+  "title": "Paint failure codes on the timeline and a visible outcome window (patch 0026)",
+  "question": "Which link of the paint channel is dead - LocateProtocol, the mode, or Blt - and did the module return from StartApplication or hang inside the volume scan?",
+  "why": [
+    "The 0025 entry-steps image ran (ladder-20261205T120250Z, image c5ae3750): away_s 66.926 against the 0024-shape baseline of 60.05, about two completed 3 s volume probes, and the operator still saw no colour at all - not even the white painted at the entry before anything else.",
+    "Two completed probes prove the module ran through the scan; the missing white proves the paint channel is dead. DEBUG cannot say which link failed because the console has claimed the framebuffer by the time this module runs.",
+    "So each paint failure now costs its own timeline seconds and the outcome colour is held for 20 s in the one window the console driver cannot erase (the clear can only happen after this module returns)."
+  ],
+  "timeline_codes": {
+    "4 s per paint": "LocateProtocol found no usable GOP at paint time",
+    "5 s per paint": "GOP exists but its Mode/Info is unusable",
+    "7 s per paint": "GOP located and the Blt was refused",
+    "0 s per paint": "the paint landed (success costs nothing)",
+    "scan stall": "cumulative: probe Index costs 3+Index seconds, N completed probes add 3N + N*(N-1)/2",
+    "outcome window": "+20 s once the module returns from StartApplication (the outcome colour is on screen during it)"
+  },
+  "decode_rule": {
+    "0025_baseline": "away_s 66.926 = 60.05 (0024 shape: control + ~24 s connects) + 2 completed probes",
+    "0026_formula": "away_s = 60.05 + scan_total(3N + N(N-1)/2) + sum(paint codes) + (20 if returned)",
+    "known_scan": "if 2 probes completed, scan_total = 7 s; a hang in the 3rd probe also yields 7 s - only the outcome window separates them"
+  },
+  "artefacts": {
+    "fd": {"sha256": "7a27c7ec7f5e76bc76cf2a5c5590f2bd8187a8ade188fee9915f6afb562fd355", "bytes": 3145728},
+    "image": {"sha256": "bdfe606fcf2f4d391bfe834923cb2c3f4f8fce24f75ad4e81947908ef440b604", "bytes": 20779008, "path": "out/onyx-diag-paintcodes.img", "text_offset": "0x0"}
+  },
+  "series": {
+    "patches": 21,
+    "added_by": "0026-onyx-preboot-paint-failure-codes.patch"
+  },
+  "readings": [
+    "away_s ~ 87 (66.9 + 20) and a colour visible for 20 s: the module returned; the colour on screen is the outcome (green/magenta/yellow/red) and the paint channel works - read per 0024's table",
+    "away_s ~ 87 with no colour change at all: the module returned, paints report 0 s each, yet nothing is visible - the paint lands on a framebuffer nobody displays; the fix is a direct write or the display path itself",
+    "away_s ~ 70-74 with no colour: the paints fail with the 4 s code - LocateProtocol finds no GOP at this module's time, meaning SimpleFbDxe/GOP dispatch AFTER this module despite the volume order; the fix moves the module or the paint to a later, deferred trigger",
+    "away_s ~ 73-80 with no colour: the 7 s code - Blt is refused; the fix is a direct framebuffer write in the helper",
+    "away_s ~ 67-74 (no 20 s window): the module never returned - hang inside the scan (3rd probe) or downstream; the paint codes present tell which link is dead in the same boot",
+    "away_s below 66: the connect overhead changed - re-read before decoding"
+  ],
+  "does_not_prove": [
+    "why a link is dead - the code names the link, not the reason",
+    "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}

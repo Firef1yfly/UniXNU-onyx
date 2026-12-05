@@ -1565,3 +1565,36 @@ pre-registered in `docs/bringup/entrypaint-20261205.json`.
 The rule stands: a report at the end of a sequence can only say yes or no; a report before each
 step turns the sequence into a place. 0025 moves the first mark to the module entry and makes the
 scan itself countable on the timeline.
+
+## Round recorded 2026-12-05: the entry paint never lands - the channel is dead, and 0026 codes each dead link
+
+The 0025 entry-steps image ran (ladder-20261205T120250Z.json, image `c5ae3750`): away_s 66.926
+against the 0024-shape baseline 60.05 - about two completed 3 s volume probes - and the operator
+still saw no colour at all, not even the white painted at the entry before anything else. Two
+completed probes prove the module runs through the scan; the missing white proves the paint
+channel is dead. What DEBUG cannot say is which link: LocateProtocol, the mode, or Blt.
+
+Patch `0026` turns each dead link into timeline seconds: 4 s per paint whose LocateProtocol finds
+no usable GOP, 5 s per paint with an unusable mode, 7 s per refused Blt, 0 s when the paint lands.
+The outcome colour is held on screen for 20 s - the console driver can only clear the framebuffer
+after this module returns, so that stall is the one window in which the last colour is visible and
+photographable, and its +20 s is also the reading that says the module returned at all. The scan
+stall becomes cumulative (probe Index costs 3 + Index seconds) so N completed probes own one total.
+
+Built and bound: FD `7a27c7ec`, image `bdfe606f` (out/onyx-diag-paintcodes.img). Decode table
+pre-registered in `docs/bringup/paintcodes-20261205.json`.
+
+## Status of the colour channel
+
+| patch | image | result |
+| --- | --- | --- |
+| 0021 | 1270a1e5 | light blue; report at end of StartApplication never reached |
+| 0022 | d9edda37 | light blue; cyan before StartImage never appears |
+| 0023 | b741a927 | light blue; even the post-scan blue never appeared |
+| 0024 | e8dc41e8 | light blue; orange before LoadImage never appeared |
+| 0025 | c5ae3750 | light blue; entry white absent while two scan probes completed - the channel is dead |
+| 0026 | bdfe606f | built and bound, awaiting device |
+
+The rule stands: a report at the end of a sequence can only say yes or no; a report before each
+step turns the sequence into a place. When the place cannot be seen, the timeline is the channel
+that survives - every dead link now pays for itself in seconds the harness already measures.

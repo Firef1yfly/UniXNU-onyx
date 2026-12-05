@@ -60,6 +60,7 @@ SERIES = [
     '0023-onyx-preboot-per-step-colours.patch',
     '0024-onyx-preboot-loadimage-colours.patch',
     '0025-onyx-preboot-entry-and-scan-steps.patch',
+    '0026-onyx-preboot-paint-failure-codes.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -86,6 +87,7 @@ TARGETS = {
     '0023-onyx-preboot-per-step-colours.patch': 'M',
     '0024-onyx-preboot-loadimage-colours.patch': 'M',
     '0025-onyx-preboot-entry-and-scan-steps.patch': 'M',
+    '0026-onyx-preboot-paint-failure-codes.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -757,6 +759,84 @@ class EntryScanStepTests(unittest.TestCase):
         body = self.body()
         for name in ('ONYX_REPORT_ENTRY', 'ONYX_REPORT_CONNECTED'):
             self.assertEqual(body.count(f'ReportByColour ({name});'), 1, name)
+
+
+class PaintFailureCodeTests(unittest.TestCase):
+    """0026: the paint failures cost timeline seconds, and the outcome is shown.
+
+    0025 proved with two completed scan probes that the module runs, while the
+    operator still saw no white painted before anything else - so the paint
+    channel is dead and DEBUG cannot say which link failed. Each failure now
+    costs its own timeline seconds (4 = no usable GOP, 5 = unusable mode,
+    7 = refused Blt, 0 = landed), the outcome colour is held on screen for
+    20 s in the only window the console driver cannot erase, and the scan
+    stall is cumulative (3 + Index) so N completed probes own one total.
+    """
+
+    PATCH = '0026-onyx-preboot-paint-failure-codes.patch'
+    DRIVER = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c'
+
+    def body(self):
+        return '\n'.join(added_source(self.PATCH, self.DRIVER))
+
+    def hunk(self):
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.DRIVER}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch the driver')
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        return '\n'.join(line for line in lines
+                         if line[:1] in (' ', '+', '-') and not line.startswith(('---', '+++')))
+
+    def test_each_paint_failure_has_its_own_timeline_code(self):
+        hunk = self.hunk()
+        locate_fail = hunk.index('gBS->Stall (4 * 1000 * 1000);')
+        mode_fail = hunk.index('gBS->Stall (5 * 1000 * 1000);')
+        blt_fail = hunk.index('gBS->Stall (7 * 1000 * 1000);')
+        locate_test = hunk.index('EFI_ERROR (Status) || (Gop == NULL)')
+        self.assertGreater(locate_fail, locate_test)
+        self.assertGreater(mode_fail, locate_fail)
+        self.assertGreater(blt_fail, mode_fail)
+
+    def test_a_landed_paint_costs_nothing(self):
+        # No stall on the success path: the timeline only moves when a link is
+        # dead, so 0 s per landed paint keeps the totals readable.
+        body = self.body()
+        blt = body.index('Gop->Blt (')
+        blt_fail = body.index('gBS->Stall (7 * 1000 * 1000);')
+        self.assertLess(blt, blt_fail)
+        self.assertNotIn('gBS->Stall (0', body)
+
+    def test_the_outcome_colour_is_held_for_twenty_seconds(self):
+        # The outcome paints themselves are context lines from 0021, so this
+        # reads the whole hunk: the 20 s window must sit after the outcome
+        # paint and before the module returns.
+        hunk = self.hunk()
+        window = hunk.index('gBS->Stall (20 * 1000 * 1000);')
+        # The hunk's context shows only the last outcome paint (the others sit
+        # above the changed lines); it is enough to order paint < window < return.
+        outcome = hunk.index('ReportByColour (ONYX_REPORT_START_FAILED);')
+        self.assertGreater(window, outcome, 'the window follows the outcome paint')
+        self.assertEqual(hunk.rindex('gBS->Stall'), window,
+                         'the 20 s window is the last stall in the entry: the module does '
+                         'nothing timed after it before returning to the dispatch')
+
+    def test_the_scan_stall_is_cumulative_per_probe_index(self):
+        body = self.body()
+        self.assertIn('gBS->Stall ((3 + Index) * 1000 * 1000);', body)
+        self.assertNotIn('gBS->Stall (3 * 1000 * 1000);', body,
+                         'the flat 3 s stall is replaced, not duplicated')
+
+    def test_no_paint_lands_without_a_stall_path_recorded(self):
+        # Every ReportByColour return path either paints (0 s) or names its
+        # failure with 4, 5 or 7 s - nothing returns silently any more. The
+        # codes are ordered locate-refusal, mode refusal, then Blt refusal,
+        # with the Blt call between the mode code and its own.
+        hunk = self.hunk()
+        mode_fail = hunk.index('gBS->Stall (5 * 1000 * 1000);')
+        blt_call = hunk.index('EfiBltVideoFill')
+        blt_fail = hunk.index('gBS->Stall (7 * 1000 * 1000);')
+        self.assertLess(mode_fail, blt_call, 'the Blt is called only after the mode refusal is handled')
+        self.assertLess(blt_call, blt_fail, 'the 7 s code follows the Blt it reports')
 
 
 class UefiSeriesTests(unittest.TestCase):
