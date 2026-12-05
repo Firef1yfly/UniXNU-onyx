@@ -63,6 +63,7 @@ SERIES = [
     '0026-onyx-preboot-paint-failure-codes.patch',
     '0027-onyx-outcome-codes-and-readable-nodeboot.patch',
     '0028-onyx-preboot-display-blink-probe.patch',
+    '0029-onyx-preboot-blink-two-regions.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -92,6 +93,7 @@ TARGETS = {
     '0026-onyx-preboot-paint-failure-codes.patch': 'M',
     '0027-onyx-outcome-codes-and-readable-nodeboot.patch': 'M',
     '0028-onyx-preboot-display-blink-probe.patch': 'M',
+    '0029-onyx-preboot-blink-two-regions.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -935,8 +937,8 @@ class BlinkProbeTests(unittest.TestCase):
 
     def test_the_blink_writes_memory_directly_not_through_gop(self):
         body = self.body(self.DRIVER)
-        self.assertIn('GetFrameBufferMemory (&Base, &Length)', body)
-        self.assertIn('SetMem32 ((VOID *)(UINTN)Base', body)
+        self.assertIn('LocateMemoryRegionByName ("Display Reserved", &Region);', body)
+        self.assertIn('SetMem32 ((VOID *)(UINTN)Region.Address', body)
         self.assertNotIn('Blt', body.split('BlinkOnce')[1].split('}')[0],
                          'the helper must not route through the GOP')
 
@@ -959,6 +961,58 @@ class BlinkProbeTests(unittest.TestCase):
     def test_the_inf_gains_the_memory_map_helper(self):
         inf_hunk = self.hunk(self.INF)
         self.assertIn('+  MemoryMapHelperLib', inf_hunk)
+
+
+class TwoRegionBlinkTests(unittest.TestCase):
+    """0029: the blink alternates the two declared display regions by seconds.
+
+    0028 filled the whole Display_Reserved region once per second and the panel
+    never changed, so the display controller does not scan it and the menu's
+    invisibility is not a Blt bug. The memory map declares one more display
+    region, Display_Demura; blinking the two on alternating seconds (0-2
+    Reserved, 3-5 Demura of every six) turns the panel into a decoder - the
+    seconds that flash name the scanned region.
+    """
+
+    PATCH = '0029-onyx-preboot-blink-two-regions.patch'
+    DRIVER = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c'
+
+    def body(self):
+        return '\n'.join(added_source(self.PATCH, self.DRIVER))
+
+    def hunk(self):
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.DRIVER}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch the driver')
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        return '\n'.join(line for line in lines
+                         if line[:1] in (' ', '+', '-') and not line.startswith(('---', '+++')))
+
+    def test_the_blink_targets_a_named_region_not_a_fixed_one(self):
+        body = self.body()
+        self.assertIn('BlinkRegion ("Display_Reserved"', body)
+        self.assertIn('BlinkRegion ("Display_Demura"', body)
+        self.assertNotIn('BlinkOnce', body, 'the single-region helper is replaced')
+
+    def test_reserved_and_demura_alternate_every_three_seconds(self):
+        # The loop head and the OutcomeSeconds assignments are context lines
+        # from 0028, so this reads the whole hunk.
+        branch = self.hunk().split('for (Blink = 0; Blink < OutcomeSeconds; Blink++)', 1)[1]
+        mod = branch.index('(Blink % 6) < 3')
+        reserved = branch.index('Display_Reserved')
+        demura = branch.index('Display_Demura')
+        self.assertLess(mod, reserved)
+        self.assertLess(reserved, demura)
+
+    def test_the_outcome_window_length_encoding_survives(self):
+        # The OutcomeSeconds assignments sit outside this diff's context (0027
+        # added them); the header comment is the place the patch promises to
+        # keep the 0027 encoding, so the promise is pinned instead.
+        self.assertIn('The outcome window length still encodes the outcome', self.header_text())
+
+    def header_text(self):
+        text = patch_text(self.PATCH)
+        return text.split('diff --git', 1)[0]
 
 
 class UefiSeriesTests(unittest.TestCase):

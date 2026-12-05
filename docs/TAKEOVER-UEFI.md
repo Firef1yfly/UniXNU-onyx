@@ -1668,3 +1668,35 @@ that touches an INF: OnyxPreBootDxe.inf gains `BaseMemoryLib`, `MemoryMapHelperL
 
 The rule stands: when the panel hides the report, the timeline carries it - and when the report
 must be seen rather than timed, the direct write is the last channel left.
+
+## Round recorded 2026-12-05: the blink was invisible - the display scans elsewhere
+
+The 0028 blink probe ran (ladder-20261205T135332Z.json, image `d1983dba`): the operator saw the
+panel stay exactly as it was - no blink at all - and the device never returned to Android inside
+the 200 s window, the first run that ever happened (every earlier run came back near 87-99 s;
+the phone then needed a manual restart). Filling the WHOLE Display_Reserved region
+(0xFC800000, 0x2B00000 bytes) once per second with `SetMem32` changed nothing visible, so the
+display controller is not scanning that region. The menu's invisibility is **not a Blt bug**:
+the menu draws into memory nobody scans, and the firmware must find the address the display
+actually scans.
+
+Patch `0029` makes the panel decode the address. The memory map declares two display regions:
+Display_Reserved (0xFC800000) and Display_Demura (0xB81C0000). Seconds 0-2 of every six blink
+Display_Reserved, seconds 3-5 blink Display_Demura - both through
+`LocateMemoryRegionByName` + `SetMem32` with no GOP in between. The seconds during which the
+panel flashes name the scanned region; a panel that never flashes rules both out and the next
+probe reads the DPU registers. The outcome window length still encodes the outcome (20/26/32/38 s).
+
+Built and bound: FD `3d96d0fa`, image `5a71e09d` (out/onyx-diag-tworegions.img). Readings
+pre-registered in `docs/bringup/tworegions-20261205.json`.
+
+## Status of the colour channel
+
+| patch | image | result |
+| --- | --- | --- |
+| 0021-0027 | 1270a1e5..ef3538a9 | light blue; no colour visible; timeline carries the readings |
+| 0028 | d1983dba | direct write to the whole Display_Reserved region: no blink, and the first run whose device never returned in 200 s |
+| 0029 | 5a71e09d | built and bound, awaiting device - the flash seconds decode the scanned region |
+
+The rule stands: when the panel hides the report, the timeline carries it - and now the panel
+itself becomes the decoder, one region at a time.

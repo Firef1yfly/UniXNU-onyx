@@ -1,0 +1,46 @@
+{
+  "record_kind": "pre_registration",
+  "schema_version": 1,
+  "created_utc": "2026-12-05T14:10:00Z",
+  "title": "Two-region blink decoder (patch 0029)",
+  "question": "Which declared display region does the display controller actually scan - Display_Reserved (0xFC800000), Display_Demura (0xB81C0000), or neither?",
+  "why": [
+    "The 0028 blink probe ran (ladder-20261205T135332Z, image d1983dba): the operator saw the panel stay exactly as it was - no blink at all - and the device never returned to Android inside the 200 s window, the first run that ever happened (every earlier run came back near 87-99 s). The phone then needed a manual restart.",
+    "Filling the WHOLE Display_Reserved region (0xFC800000, 0x2B00000 bytes) once per second with SetMem32 changed nothing visible, so the display controller is not scanning that region, and the menu's invisibility is not a Blt bug: the menu draws into memory nobody scans.",
+    "The memory map declares one more display region: Display_Demura (0xB81C0000, 0x02C80000). Blinking the two on alternating seconds turns the panel into a decoder without reading a colour: the seconds that flash name the scanned region."
+  ],
+  "timeline_codes": {
+    "outcome window": "length still encodes the outcome (20 s success / 26 s not-found / 32 s load-refused / 38 s start-failed) as 0027 defined",
+    "seconds 0-2 of every six": "Display_Reserved (0xFC800000) blinks - alternating 0xFF909090 / 0xFF606060",
+    "seconds 3-5 of every six": "Display_Demura (0xB81C0000) blinks - same alternation",
+    "200 s no return": "if the device again fails to return, the reset path itself is affected by the direct writes (or by XNU surviving); restart manually with a 10 s power hold"
+  },
+  "artefacts": {
+    "fd": {
+      "sha256": "3d96d0faf9db32fd3b4aa6d348f4a8bae1b0717d6da6296a95520ae3602dbac0",
+      "bytes": 3145728
+    },
+    "image": {
+      "sha256": "5a71e09d8902a2114d8ba1048967ddabd1805c233bd88aaacc98c88339639a07",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-tworegions.img",
+      "text_offset": "0x0"
+    }
+  },
+  "series": {
+    "patches": 24,
+    "added_by": "0029-onyx-preboot-blink-two-regions.patch"
+  },
+  "readings": [
+    "the panel blinks ONLY during seconds 0-2 of each six: the display scans Display_Reserved after all - then the 0028 no-blink reading was wrong or the scan died between runs; re-read",
+    "the panel blinks ONLY during seconds 3-5 of each six: the display scans Display_Demura (0xB81C0000) - point SimpleFb and the menu there and the menu becomes visible",
+    "the panel blinks through the whole window: the display scans both regions (multi-buffer) - point the menu at one and verify",
+    "the panel never blinks: neither region is scanned - the next probe reads the DPU registers (MDSS MMIO) for the live scan address",
+    "the panel changes once and then freezes: the display scan died during the window - note the second it happened"
+  ],
+  "does_not_prove": [
+    "a scan address outside both regions - that needs the DPU register read",
+    "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}

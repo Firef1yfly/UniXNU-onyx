@@ -1,0 +1,104 @@
+# onyx port 0029: blink two candidate regions on alternating seconds
+#
+# Scope: OnyxPreBootDxe.c, the blink helper and the outcome-window loop.
+# Why: the 0028 blink probe ran (ladder-20261205T135332Z, image d1983dba): the
+#   operator saw the panel stay exactly as it was - no blink at all - and the
+#   device never returned to Android inside the 200 s window, the first run
+#   that ever happened (every earlier run came back near 87-99 s). Filling the
+#   WHOLE Display_Reserved region (0xFC800000, 0x2B00000 bytes) once per second
+#   with SetMem32 changed nothing visible, so the display controller is not
+#   scanning that region, and the menu's invisibility is not a Blt bug: the
+#   menu draws into memory nobody scans. The firmware must find the address
+#   the display actually scans, and the memory map declares one more display
+#   region: Display_Demura (0xB81C0000, 0x02C80000).
+# This patch makes the panel decode the address: seconds 0-2 of every six blink
+#   Display_Reserved, seconds 3-5 blink Display_Demura, both through
+#   LocateMemoryRegionByName + SetMem32 with no GOP in between. The seconds
+#   during which the panel blinks name the region the display scans; a panel
+#   that never blinks rules both out and the next probe reads the DPU
+#   registers instead. The outcome window length still encodes the outcome
+#   (20/26/32/38 s) as 0027 defined it.
+# Limits: two candidates only; a scan address outside both needs the DPU
+#   register read. Writing Display_Demura corrupts the panel demura data the
+#   bootloader captured - accepted for the probe, repaired by the next full
+#   display hand-off.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index 848215b..811af39 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -332,32 +332,27 @@ StartApplication (
+ }
+ 
+ //
+-// One second of the blink: fill the Display Reserved memory the platform
+-// SerialPortLib draws into DIRECTLY, with no GOP and no Blt in between. The
+-// DEBUG glyphs prove that memory is scanned - at least early in the boot - so
+-// a visible blink says the display still scans what the firmware writes and
+-// the menu's invisible drawing is a Blt bug; an unchanged light blue says the
+-// display scans elsewhere and the firmware must find that address.
++// One second of the blink: fill ONE named memory region directly, with no GOP
++// and no Blt in between. The DEBUG glyphs prove that the platform draws into
++// Display Reserved - but the 0028 probe filled that whole region once per
++// second and the panel never changed, so the display controller is scanning
++// somewhere else. The candidates this driver knows are the two display regions
++// the memory map declares: Display_Reserved (the cont_splash_region the FDT
++// names) and Display_Demura. Blinking them on alternating seconds turns the
++// panel into a decoder: the seconds during which it blinks name the region the
++// display controller actually scans.
+ //
+ STATIC
+ VOID
+-BlinkOnce (
+-  IN UINT32  Packed
++BlinkRegion (
++  IN CONST CHAR8  *RegionName,
++  IN UINT32        Packed
+   )
+ {
+   EFI_MEMORY_REGION_DESCRIPTOR  Region;
+ 
+-  //
+-  // The same region the platform SerialPortLib draws the DEBUG glyphs into -
+-  // SimpleFbDxe reads its framebuffer base from exactly these names, so this
+-  // is where the firmware's own drawing goes.
+-  //
+   ZeroMem (&Region, sizeof (Region));
+-  LocateMemoryRegionByName ("Display Reserved", &Region);
+-  if (!Region.Address) {
+-    LocateMemoryRegionByName ("Display_Reserved", &Region);
+-  }
+-
++  LocateMemoryRegionByName ((CHAR8 *)RegionName, &Region);
+   if (Region.Address && (Region.Length >= 4)) {
+     SetMem32 ((VOID *)(UINTN)Region.Address, (UINTN)(Region.Length & ~3), Packed);
+   }
+@@ -496,10 +491,11 @@ OnyxPreBootEntry (
+   //
+   // The blink window: its LENGTH still encodes the outcome (20 s for
+   // started-and-success, 26 s for nothing-found, 32 s for load-refused, 38 s
+-  // for start-failed), but each second alternates two greys through a DIRECT
+-  // memory write. A panel that blinks says the display still scans the memory
+-  // the firmware writes - the menu's invisible drawing is then a Blt bug to
+-  // fix; a panel that stays light blue says the display scans elsewhere.
++  // for start-failed). The seconds decode the ADDRESS: seconds 0-2 of every
++  // six blink Display_Reserved (0xFC800000), seconds 3-5 blink Display_Demura
++  // (0xB81C0000). The screen can only blink during the seconds whose region
++  // the display controller actually scans, so "which seconds flashed" names
++  // the framebuffer the menu must draw into.
+   //
+   if (Status == EFI_SUCCESS) {
+     ReportByColour (ONYX_REPORT_STARTED_OK);
+@@ -516,7 +512,12 @@ OnyxPreBootEntry (
+   }
+ 
+   for (Blink = 0; Blink < OutcomeSeconds; Blink++) {
+-    BlinkOnce ((Blink & 1) ? 0xFF303030 : 0xFF808080);
++    if ((Blink % 6) < 3) {
++      BlinkRegion ("Display_Reserved", (Blink & 1) ? 0xFF909090 : 0xFF606060);
++    } else {
++      BlinkRegion ("Display_Demura", (Blink & 1) ? 0xFF909090 : 0xFF606060);
++    }
++
+     gBS->Stall (1 * 1000 * 1000);
+   }
+ 
