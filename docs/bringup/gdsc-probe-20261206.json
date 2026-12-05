@@ -1,0 +1,42 @@
+{
+  "record_kind": "pre_registration",
+  "schema_version": 1,
+  "created_utc": "2026-12-05T16:52:00Z",
+  "title": "GDSC-gated display scout: read the display GDSCR status before any MDSS access (patch 0031)",
+  "question": "Is the MDSS display island powered (disp_cc_mdss_core_gdsc POWER_ON) when our firmware runs - and if it is, which physical address do the SSPP source registers name as the live scanout buffer?",
+  "why": [
+    "The stock dtbo names the panel \"nt37801 amoled cmd mode dsi csot panel with DSC\" (qcom,mdss-dsi-panel-type = \"dsi_cmd_mode\"): a command-mode panel self-refreshes from its own GRAM, so the persistent grey the operator sees can exist with the DPU fully powered down. That unifies the 0028/0029 no-blink readings (writes to Display_Reserved and Display_Demura never appeared), the 0030 fault (its very first MDSS read killed the bus: grey, black, watchdog reset ~22 s) and the 2026-11-29 boots that DID show the DEBUG log (the DPU was still alive then).",
+    "The DT puts the display GDSCs inside the DISP_CC block: disp_cc_mdss_core_gdsc = /soc/qcom,gdsc@af09000, disp_cc_mdss_core_int2_gdsc = /soc/qcom,gdsc@af0b000. The Linux clock driver reads GDSCR status registers with the domain collapsed at probe time, so they are safe to read first; every MDSS access in 0031 is gated on the core GDSCR POWER_ON bit (bit 31, the Linux qcom gdsc convention), so a collapsed island can no longer fault the bus the way 0030 did.",
+    "The 0030 SSPP geometry was wrong regardless: the stock DT declares seven pipes (qcom,sde-sspp-off = 0x5000 0x7000 0x25000 0x27000 0x29000 0x2B000 0x2D000), not six at a 0x400 stride. If the GDSC is on, the dump reads each pipe's first 0x40 bytes - SRC_SIZE, SRC_XY, SRC_OUT_SIZE and the source address the scanout fetches from - and the register reading back as a physical RAM address names the buffer the menu must draw into."
+  ],
+  "artefacts": {
+    "fd": {
+      "sha256": "70411821f9826050ce0dd86bca519e488b27b0a2f5f6ac69a2b3a81c02cf5c93",
+      "bytes": 3145728
+    },
+    "image": {
+      "sha256": "1e4500ebf67608c29b5c3c25cd82bf70a623a72dd445373b61faed6f46befb56",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-gdsc.img",
+      "text_offset": "0x0"
+    },
+    "dtb": {
+      "sha256": "42dc9ca6223c3b0ba61d6960c611bca08ddeb2283d41657cbf2d0fe7f88d013f"
+    }
+  },
+  "series": {
+    "patches": 26,
+    "added_by": "0031-onyx-gdsc-gated-display-scout.patch"
+  },
+  "readings": [
+    "away_s about 68 s (the recent ~60 s shape plus the 8 s OFF-branch stall): the GDSCR read succeeded and reported the display island OFF - every MDSS read was skipped, the persistent grey is panel GRAM self-refresh, and the milestone path becomes display power bring-up (enable DISP_CC clocks and the MDSS GDSC, then drive one DPU frame); the panel photograph, if the log is visible at the scout position, shows POWER_ON=0 for both GDSCR words",
+    "away_s about 80 s (plus the 20 s ON-branch stall): the GDSCR reported POWER_ON, the MDSS dump ran and the bus survived - the SSPP register lines name the scanout buffer, and the menu can be repointed at it; if the panel still shows the log, the values are photographable directly",
+    "away_s about 57 s (the 0030 shape: cut at the scout, no preboot outcome window, grey then black then reset): an MMIO read inside the scout faulted - either the GDSCR read itself (the display island is deeper off than assumed, DISP_CC also gated) or, if the GDSCR said ON, an MDSS read faulted despite power (the GDSC-ON-for-register-access assumption is wrong); both branches push to deeper display power work and neither is separable from the timeline alone",
+    "no reset and away below 57 s: the boot behaved like the recent baseline with no scout cost - the scout did not dispatch; check the image hash and the DXE.inc placement before reading anything else"
+  ],
+  "does_not_prove": [
+    "a milestone: milestone 1 still needs one image hash cold-booting to an interactive menu three times with a saved log each time",
+    "which register offset inside the SSPP block is the source address if the GDSC is off - the dump only exists on the ON branch"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}

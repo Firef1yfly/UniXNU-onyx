@@ -65,6 +65,7 @@ SERIES = [
     '0028-onyx-preboot-display-blink-probe.patch',
     '0029-onyx-preboot-blink-two-regions.patch',
     '0030-onyx-display-scout.patch',
+    '0031-onyx-gdsc-gated-display-scout.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -96,6 +97,7 @@ TARGETS = {
     '0028-onyx-preboot-display-blink-probe.patch': 'M',
     '0029-onyx-preboot-blink-two-regions.patch': 'M',
     '0030-onyx-display-scout.patch': 'M',
+    '0031-onyx-gdsc-gated-display-scout.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -1055,6 +1057,66 @@ class DisplayScoutTests(unittest.TestCase):
         after = '\n'.join(lines[scout:])
         self.assertIn('GraphicsConsoleDxe/GraphicsConsoleDxe.inf', after,
                       'the scout must precede GraphicsConsoleDxe: the log window closes near it')
+
+
+class GdscGateTests(unittest.TestCase):
+    """0031: the scout reads the display GDSCR status before any MDSS access.
+
+    The stock dtbo names the panel a DSI command-mode part (self-refreshing
+    GRAM), so the grey the operator sees can persist with the DPU powered
+    down - and 0030's very first MDSS read faulted the bus. The scout now
+    reads DISP_CC GDSCR status registers first (the Linux clock driver reads
+    them with the domain collapsed, so they are safe), gates every MDSS read
+    on the core GDSCR POWER_ON bit, dumps the seven pipes the stock DT
+    actually declares, and length-codes the taken branch into a stall because
+    the panel channel is unreliable. It still reads; it never writes.
+    """
+
+    PATCH = '0031-onyx-gdsc-gated-display-scout.patch'
+
+    def test_the_scout_still_never_writes(self):
+        c = patch_text(self.PATCH).split(
+            'diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c', 1)[1]
+        body = c.split('diff --git', 1)[0]
+        self.assertIn('MmioRead32', body)
+        self.assertNotIn('MmioWrite32', body, 'the scout reads; it never writes')
+        self.assertNotIn('SetMem', body)
+
+    def test_gdscr_reads_precede_every_mdss_read(self):
+        body = '\n'.join(added_source(self.PATCH,
+            'Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c'))
+        core = body.index('MmioRead32 (ONYX_CORE_GDSCR)')
+        mdss = body.index('MmioRead32 (ONYX_MDSS_BASE)')
+        self.assertLess(core, mdss,
+                        'the GDSCR status read must come before any MDSS read')
+
+    def test_mdss_reads_are_gated_on_the_power_status_bit(self):
+        body = '\n'.join(added_source(self.PATCH,
+            'Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c'))
+        gate = body.index('(CoreGdscr & ONYX_GDSC_POWER_ON) == 0')
+        mdss = body.index('MmioRead32 (ONYX_MDSS_BASE)')
+        self.assertLess(gate, mdss,
+                        'the POWER_ON gate must run before the MDSS dump')
+
+    def test_the_sspp_dump_uses_the_stock_dt_offsets(self):
+        body = '\n'.join(added_source(self.PATCH,
+            'Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c'))
+        for offset in ('0x5000', '0x7000', '0x25000', '0x27000', '0x29000', '0x2B000', '0x2D000'):
+            self.assertIn(offset, body)
+
+    def test_the_stalls_encode_the_taken_branch(self):
+        body = '\n'.join(added_source(self.PATCH,
+            'Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c'))
+        self.assertIn('Stall (20 * 1000 * 1000)', body, 'GDSC-ON branch: 20 s')
+        self.assertIn('Stall (8 * 1000 * 1000)', body, 'GDSC-OFF branch: 8 s')
+
+    def test_the_memory_map_declares_disp_cc_and_shrinks_mdss(self):
+        body = '\n'.join(added_source(self.PATCH,
+            'Platforms/Xiaomi/onyxPkg/Library/MemoryMapLib/MemoryMapLib.c'))
+        self.assertIn('"MDSS",               0x0AE00000, 0x00100000, AddDev, MMAP_IO', body)
+        self.assertIn('"DISP_CC",            0x0AF00000, 0x00010000, AddDev, MMAP_IO', body)
+        self.assertNotIn('0x00134000', body,
+                         'the shrunk MDSS must no longer reach into DISP_CC')
 
 
 class UefiSeriesTests(unittest.TestCase):

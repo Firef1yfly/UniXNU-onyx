@@ -1,0 +1,270 @@
+# onyx port 0031: gate the display scout on the display GDSC power status
+#
+# Scope: OnyxDisplayScoutDxe.c (rewritten read-only) and one MemoryMapLib.c
+#   region pair - MDSS shrunk to 0x100000, DISP_CC (0x0AF00000, 0x10000) added.
+# Why: the stock dtbo names the panel "nt37801 amoled cmd mode dsi csot panel
+#   with DSC" - qcom,mdss-dsi-panel-type = "dsi_cmd_mode". A command-mode panel
+#   self-refreshes from its own GRAM, so a uniform grey can persist with the
+#   DPU powered down; that unifies 0028/0029 (writes to both declared display
+#   regions never appeared), the 0030 fault (its very first MDSS read killed
+#   the bus: grey, black, watchdog reset ~22 s), and the 2026-11-29 boots that
+#   DID show the DEBUG log (the DPU was still alive then). The working
+#   hypothesis: ABL collapses the MDSS GDSC before jumping, and reading
+#   registers inside a collapsed GDSC raises an SError the armed watchdog
+#   turns into a reset. The DT puts the display GDSCs inside DISP_CC:
+#   disp_cc_mdss_core_gdsc = /soc/qcom,gdsc@af09000,
+#   disp_cc_mdss_core_int2_gdsc = /soc/qcom,gdsc@af0b000; the Linux clock
+#   driver reads GDSCR status with the domain collapsed at probe time, so the
+#   status registers are safe to read first, and every MDSS access is now
+#   gated on the core GDSCR POWER_ON bit (bit 31, the Linux qcom gdsc
+#   convention; the raw words print regardless, so a wrong convention is
+#   recoverable from the log). The 0030 SSPP geometry was also wrong: the
+#   stock DT declares seven pipes (qcom,sde-sspp-off = 0x5000 0x7000 0x25000
+#   0x27000 0x29000 0x2B000 0x2D000, two VIG then five DMA), not six at a
+#   0x400 stride; each pipe's first 0x40 bytes carry SRC_SIZE, SRC_XY,
+#   SRC_OUT_SIZE and the source address the scanout fetches from - the
+#   register reading back as a physical RAM address names the buffer the menu
+#   must draw into.
+# Limits: read-only reconnaissance - no display state changes. The outcome is
+#   also encoded in time because the panel channel is unreliable: the
+#   GDSC-ON path (which then reads MDSS) stalls 20 s, the GDSC-OFF path
+#   stalls 8 s, so away-from-fastboot names the branch even with a dead
+#   panel; if the DISP_CC read itself faults, the reset precedes either stall
+#   and says the display island is even deeper off than assumed. If GDSCR
+#   reads ON and the MDSS dump still faults, the GDSC-on assumption is wrong
+#   for register access and the scout moves to clock-enable bring-up instead.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c
+index ec40de3..16a7d78 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c
+@@ -1,33 +1,50 @@
+ /** @file
+-  onyx display scout: report the MDSS hardware and the scan addresses the
+-  display controller holds, before the panel stops showing the DEBUG log.
++  onyx display scout v2: gate every MDSS access on the display GDSC power
++  status, then dump the SSPP source registers of the real DPU layout.
+ 
+   Copyright (c) 2026, UniXNU contributors. All rights reserved.
+   SPDX-License-Identifier: BSD-2-Clause-Patent
+ 
+-  Evidence chain this driver closes (2026-12-05): direct writes to both declared
+-  display memory regions - Display_Reserved (0xFC800000) and Display_Demura
+-  (0xB81C0000) - never changed the panel (patches 0028/0029), so the display
+-  controller scans a third address nobody has written. The memory map declares
+-  no MDSS MMIO region, so this module adds the mapping and reads the hardware
+-  directly: the wrapper revision at the MDSS base, the DPU core revision, and
+-  the source-address registers of every SSPP (source pipe) the DPU holds. Those
+-  registers carry the physical addresses the scanout engine is fetching from
+-  right now; printing them while the DEBUG log is still visible names the
+-  framebuffer the menu must draw into.
+-
+-  The MDSS base comes from the sibling platforms in this repository - every
+-  SM8xxx memory map (OnePlus enchilada, Xiaomi nabu/surya/cepheus, Samsung
+-  a52qQ, Lenovo j706f) declares MDSS at 0x0AE00000 with 0x134000 bytes, while
+-  SM6xxx/4xxx platforms use 0x05E00000. SM8735 belongs to the SM8 family, so
+-  0x0AE00000 is the expected base; if the revision register reads 0xFFFFFFFF
+-  (an unmapped bus) the printout will say so and the other base is the next
+-  candidate.
+-
+-  Limits: this driver only READS device MMIO - it changes no display state, and
+-  a wrong base reads an unmapped bus rather than breaking anything. The values
+-  are DEBUG at ERROR level, so the platform SerialPortLib draws them into the
+-  framebuffer while it is still being scanned.
++  What changed since 0030, and why (2026-12-06, offline evidence):
++
++  - The stock dtbo names the panel "nt37801 amoled cmd mode dsi csot panel
++    with DSC" - qcom,mdss-dsi-panel-type = "dsi_cmd_mode". A command-mode
++    panel self-refreshes from its own GRAM: a uniform grey on the panel can
++    persist with the DPU fully powered down. That unifies every reading so
++    far: writes to Display_Reserved (0xFC800000) and Display_Demura
++    (0xB81C0000) never appeared (0028/0029), the 0030 scout faulted the bus
++    on its very first MDSS read (grey, black, watchdog reset ~22 s), and the
++    2026-11-29 boots DID show the DEBUG log - the DPU was still alive then.
++
++  - The 0030 fault therefore reads as: ABL powers the MDSS GDSC down before
++    jumping, and reading registers inside a collapsed GDSC raises an SError
++    that the armed watchdog turns into a reset. The DT puts the display GDSCs
++    in the DISP_CC block: disp_cc_mdss_core_gdsc = /soc/qcom,gdsc@af09000,
++    disp_cc_mdss_core_int2_gdsc = /soc/qcom,gdsc@af0b000. The Linux clock
++    driver reads those status registers with the domain collapsed at probe
++    time, so they are safe to read first; an MDSS read is only attempted when
++    the core GDSCR reports POWER_ON (bit 31).
++
++  - The 0030 SSPP geometry was wrong regardless: the stock DT declares seven
++    pipes at qcom,sde-sspp-off = 0x5000 0x7000 0x25000 0x27000 0x29000 0x2B000
++    0x2D000 - non-uniform, not six pipes at a 0x400 stride. This dump uses the
++    DT offsets and reads each pipe's first 0x40 bytes, which hold SRC_SIZE,
++    SRC_XY, SRC_OUT_SIZE and the source address the scanout fetches from.
++
++  - The memory map now declares DISP_CC (0x0AF00000, 0x10000 bytes - the
++    GDSC nodes live inside it) and shrinks MDSS to 0x100000 so the two
++    regions cannot overlap; the MDP core the DT names is 0x93800 bytes.
++
++  Outcome is also encoded in time, because the panel channel is unreliable:
++  the GDSC-ON path (which then reads MDSS) stalls 20 s before returning; the
++  GDSC-OFF path stalls 8 s. The away-from-fastboot seconds name the branch
++  even when nothing is visible. Limits: read-only - no display state changes;
++  if the DISP_CC read itself faults, the reset comes before either stall and
++  that reading says the display island is even deeper off than assumed. The
++  GDSC bit convention (POWER_ON_STATUS = bit 31) follows the Linux qcom gdsc
++  driver; if it is wrong, the MDSS dump is skipped for a live display - the
++  two GDSCR raw values still print, so the convention is recoverable from
++  the log.
+ **/
+ 
+ #include <Uefi.h>
+@@ -40,38 +57,37 @@
+ #define ONYX_SCOUT_PREFIX  "ONYX-DISPLAY: "
+ 
+ //
+-// MDSS wrapper and DPU core, as the SM8 sibling platforms declare them.
++// MDSS (wrapper + DPU core share one 0x93800-byte block at 0x0AE00000) and
++// the DISP_CC block holding the display GDSCR status registers.
+ //
+-#define ONYX_MDSS_BASE      0x0AE00000
+-#define ONYX_MDSS_SIZE      0x00134000
+-#define ONYX_DPU_CORE_BASE  (ONYX_MDSS_BASE + 0x1000)
++#define ONYX_MDSS_BASE       0x0AE00000
++#define ONYX_MDSS_SIZE       0x00100000
++#define ONYX_DISP_CC_BASE    0x0AF00000
++#define ONYX_CORE_GDSCR      (ONYX_DISP_CC_BASE + 0x9000)
++#define ONYX_INT2_GDSCR      (ONYX_DISP_CC_BASE + 0xB000)
++#define ONYX_GDSC_POWER_ON   BIT31
+ 
+ //
+-// SSPP (source pipe) layout inside the DPU core: six pipes at a 0x400 stride
+-// starting at core + 0x5000, and within each pipe the source-window registers
+-// sit at +0x80..+0x94. Every value is printed; the one that reads back as a
+-// physical RAM address is the scanout buffer.
++// The stock DT pipe offsets, relative to the MDSS base: seven SSPP pipes,
++// two VIG then five DMA. Each pipe's first 0x40 bytes carry the source
++// window - SRC_SIZE, SRC_XY, SRC_OUT_SIZE and the scanout source address.
+ //
+-#define ONYX_SSPP_BASE      (ONYX_DPU_CORE_BASE + 0x5000)
+-#define ONYX_SSPP_STRIDE    0x400
+-#define ONYX_SSPP_COUNT     6
+-#define ONYX_SSPP_LAST      0x94
+-
+-#define ONYX_MDSS_REV       0x0000
+-#define ONYX_DPU_REV        0x0000
++STATIC CONST UINT32  OnyxSsppOffsets[7] = {
++  0x5000, 0x7000, 0x25000, 0x27000, 0x29000, 0x2B000, 0x2D000
++};
++#define ONYX_SSPP_WINDOW  0x40
+ 
+ STATIC
+ VOID
+ PrintWindow (
+   IN CONST CHAR8  *Name,
+   IN UINTN         Base,
+-  IN UINTN         StartOffset,
+   IN UINTN         EndOffset
+   )
+ {
+   UINTN  Offset;
+ 
+-  for (Offset = StartOffset; (Offset + 4) <= EndOffset; Offset += 4) {
++  for (Offset = 0; (Offset + 4) <= EndOffset; Offset += 4) {
+     DEBUG ((
+       DEBUG_ERROR,
+       ONYX_SCOUT_PREFIX "%a+%03x = 0x%08x\n",
+@@ -89,49 +105,62 @@ OnyxDisplayScoutEntry (
+   IN EFI_SYSTEM_TABLE  *SystemTable
+   )
+ {
+-  UINT32  WrapperRev;
+-  UINT32  CoreRev;
++  UINT32  CoreGdscr;
++  UINT32  Int2Gdscr;
+   UINTN   Pipe;
+ 
+   //
+-  // The wrapper revision is the base check: a live MDSS reads back a version
+-  // word, an unmapped bus reads 0xFFFFFFFF.
++  // Safe reads first: the Linux clock driver reads GDSCR status with the
++  // domain collapsed, so these cannot fault the way an MDSS read can.
+   //
+-  WrapperRev = MmioRead32 (ONYX_MDSS_BASE + ONYX_MDSS_REV);
++  CoreGdscr = MmioRead32 (ONYX_CORE_GDSCR);
++  Int2Gdscr = MmioRead32 (ONYX_INT2_GDSCR);
+   DEBUG ((
+     DEBUG_ERROR,
+-    ONYX_SCOUT_PREFIX "MDSS 0x%08x HW_REV = 0x%08x%s\n",
+-    ONYX_MDSS_BASE,
+-    WrapperRev,
+-    (WrapperRev == 0xFFFFFFFF) ? " (bus dead - wrong base)" : ""
++    ONYX_SCOUT_PREFIX "core GDSCR 0x%08x = 0x%08x (POWER_ON=%d)\n",
++    ONYX_CORE_GDSCR,
++    CoreGdscr,
++    (CoreGdscr & ONYX_GDSC_POWER_ON) ? 1 : 0
+     ));
+-
+-  CoreRev = MmioRead32 (ONYX_DPU_CORE_BASE + ONYX_DPU_REV);
+   DEBUG ((
+     DEBUG_ERROR,
+-    ONYX_SCOUT_PREFIX "DPU  0x%08x REV    = 0x%08x\n",
+-    ONYX_DPU_CORE_BASE,
+-    CoreRev
++    ONYX_SCOUT_PREFIX "int2 GDSCR 0x%08x = 0x%08x (POWER_ON=%d)\n",
++    ONYX_INT2_GDSCR,
++    Int2Gdscr,
++    (Int2Gdscr & ONYX_GDSC_POWER_ON) ? 1 : 0
+     ));
+ 
+-  if (WrapperRev == 0xFFFFFFFF) {
++  if ((CoreGdscr & ONYX_GDSC_POWER_ON) == 0) {
++    //
++    // The display island is collapsed: every MDSS read would fault exactly
++    // as 0030 did, and the grey on the panel is the command-mode panel
++    // refreshing its own GRAM. Say so and get out.
++    //
++    DEBUG ((DEBUG_ERROR, ONYX_SCOUT_PREFIX "GDSC OFF - MDSS unreadable, panel self-refresh grey\n"));
++    gBS->Stall (8 * 1000 * 1000);
+     return EFI_SUCCESS;
+   }
+ 
+-  //
+-  // Every SSPP source-window register, one line each: the register holding a
+-  // physical RAM address is the scanout buffer the menu must draw into.
+-  //
+-  for (Pipe = 0; Pipe < ONYX_SSPP_COUNT; Pipe++) {
++  DEBUG ((
++    DEBUG_ERROR,
++    ONYX_SCOUT_PREFIX "MDSS HW_REV = 0x%08x\n",
++    MmioRead32 (ONYX_MDSS_BASE)
++    ));
++
++  for (Pipe = 0; Pipe < (sizeof (OnyxSsppOffsets) / sizeof (OnyxSsppOffsets[0])); Pipe++) {
+     PrintWindow (
+       (Pipe < 2) ? "VIG" : "DMA",
+-      ONYX_SSPP_BASE + Pipe * ONYX_SSPP_STRIDE,
+-      0x80,
+-      ONYX_SSPP_LAST + 4
++      ONYX_MDSS_BASE + OnyxSsppOffsets[Pipe],
++      ONYX_SSPP_WINDOW
+       );
+   }
+ 
+   DEBUG ((DEBUG_ERROR, ONYX_SCOUT_PREFIX "scan complete\n"));
+ 
++  //
++  // Length codes the branch into the away-from-fastboot seconds when the
++  // panel shows nothing.
++  //
++  gBS->Stall (20 * 1000 * 1000);
+   return EFI_SUCCESS;
+ }
+diff --git a/Platforms/Xiaomi/onyxPkg/Library/MemoryMapLib/MemoryMapLib.c b/Platforms/Xiaomi/onyxPkg/Library/MemoryMapLib/MemoryMapLib.c
+index e6f87c7..0a55b16 100644
+--- a/Platforms/Xiaomi/onyxPkg/Library/MemoryMapLib/MemoryMapLib.c
++++ b/Platforms/Xiaomi/onyxPkg/Library/MemoryMapLib/MemoryMapLib.c
+@@ -46,7 +46,8 @@ gMemoryDescriptor[] = {
+   {"USB",                0x0A600000, 0x00200000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
+   {"AOSS",               0x0B000000, 0x04000000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
+   {"TLMM",               0x0F000000, 0x01000000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
+-  {"MDSS",               0x0AE00000, 0x00134000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
++  {"MDSS",               0x0AE00000, 0x00100000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
++  {"DISP_CC",            0x0AF00000, 0x00010000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
+   {"SMMU",               0x15000000, 0x00200000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
+   {"APSS_HM",            0x17000000, 0x02000000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE}
+ };
