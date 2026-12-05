@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "record_kind": "pre_registration",
+  "title": "One colour per completed hand-off step",
+  "question": "Which step of StartApplication fails - volume scan, FirmwareVolume2 read, PE32 section read, LoadImage, or StartImage itself?",
+  "why": [
+    "The two colour-report images were booted with their three control records (ladder-20261129T052345Z.json and ladder-20261129T052855Z.json): both stayed light blue and spent ~59 s away from fastboot against a 35.126..36.175 s control range.",
+    "So the hand-off runs and costs about 23 s, but nothing is painted. A paint at the end of StartApplication cannot distinguish 'the scan/read/load never ran' from 'it ran but StartImage never returned'.",
+    "One colour per completed step turns the sequence into a place: the last colour seen names the step that did not complete."
+  ],
+  "colour_map": {
+    "light blue (unchanged)": "the volume scan failed - nothing below this point ran",
+    "blue (ONYX_REPORT_VOLUME_FOUND)": "the volume carrying the file was found; the failure is the FirmwareVolume2 read, section read, LoadImage or StartImage",
+    "grey (ONYX_REPORT_SECTION_READ)": "the PE32 section is in memory; the failure is LoadImage or StartImage",
+    "cyan (ONYX_REPORT_ABOUT_TO_START)": "the buffer loaded and StartImage is next; a hang after this is inside the application",
+    "green": "StartImage returned EFI_SUCCESS",
+    "magenta": "StartImage returned an error",
+    "yellow": "the loader refused the image",
+    "red": "no volume or no PE32 section carries the application"
+  },
+  "artefacts": {
+    "fd": {"sha256": "b0621fd8065aeef4ab5ebcd318ba8c3c16be8685e04a5f1c7fbe558884d641db", "bytes": 3145728},
+    "image": {"sha256": "b741a9272d530ce8bfb61f93e2c527277f6fee2025bf878445fc2d457766e265", "bytes": 20779008, "path": "out/onyx-diag-perstep.img", "text_offset": "0x0"}
+  },
+  "series": {"patches": 18, "added_by": "0023-onyx-preboot-per-step-colours.patch"},
+  "readings": [
+    "blue then grey then cyan then green/magenta/yellow: every step through LoadImage passed; what remains is StartImage or the application itself",
+    "blue then grey then cyan then stops: StartImage entered but never returned - hang inside UniXNU.efi",
+    "blue then grey then stops: section read passed but LoadImage refused - policy or relocation question",
+    "blue then stops: volume opened but section read failed",
+    "light blue unchanged: volume scan failed"
+  ],
+  "does_not_prove": [
+    "why any step failed - the colour names the step, never the reason",
+    "that the application would work if it returned - nothing here draws a menu",
+    "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
+  ],
+  "hardware_tested": false
+}

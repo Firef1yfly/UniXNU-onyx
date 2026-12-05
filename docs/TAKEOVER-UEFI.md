@@ -1476,3 +1476,28 @@ steps instead of placed after them, which is what `0023` will do.
 The lesson this pair cost is about evidence design: a report at the end of a
 sequence can only say "everything worked" or "something did not". A report before
 each step turns the same sequence into a place.
+
+## Round recorded 2026-12-05: per-step colour report (patch 0023)
+
+Two earlier colour-report images (0021 and 0022) both stayed light blue while costing about 23 s
+against a 35 s control range, proving the hand-off runs but never reaches the paint placed before
+`StartImage`. Patch `0023` splits the report across the steps inside `StartApplication`: blue when
+the volume carrying the application file is found, grey when the PE32 section is read into memory,
+cyan immediately before `StartImage`. The last colour seen names the step that did not complete,
+so a single boot narrows the failure to one of volume scan, FirmwareVolume2 read, PE32 section
+read, LoadImage or StartImage - instead of "something failed somewhere".
+
+Built and bound: FD `b0621fd8`, image `b741a927` (out/onyx-diag-perstep.img). Readings pre-registered
+in `docs/bringup/perstep-20261205.json`. Nothing here has run on hardware yet; the next device
+attempt boots this image and reads the colour.
+
+## Status of the colour channel
+
+| patch | image | result |
+| --- | --- | --- |
+| 0021 | 1270a1e5 | light blue; report at end of StartApplication never reached |
+| 0022 | d9edda37 | light blue; cyan before StartImage never appears |
+| 0023 | b741a927 | built and bound, awaiting device |
+
+The rule from the first two rounds stands: a report at the end of a sequence can only say yes or
+no; a report before each step turns the sequence into a place.

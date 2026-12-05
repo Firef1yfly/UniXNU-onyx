@@ -1,0 +1,60 @@
+# onyx port 0023: paint one colour per completed hand-off step
+#
+# Scope: OnyxPreBootDxe.c, two colour constants and two calls in StartApplication.
+# Why: the two colour-report images were booted with their three control records
+# and both ended light blue - 0021 at 05:23Z (59.302 s away from fastboot against
+# a 35.126..36.175 s control range) and 0022 at 05:28Z (58.99 s against the same
+# range). So the hand-off runs and costs about 23 s, but nothing is painted. That
+# leaves two facts indistinguishable: "the volume scan/section read/load never
+# ran" and "it ran but StartImage never returned". One paint at the end of the
+# sequence cannot answer which; one colour per completed step can.
+# Why these two colours: blue when FindApplicationVolume succeeds (volume scan
+# done), grey when ReadSection returns a buffer (section bytes are in memory).
+# If the panel stays light blue the scan failed; if it turns blue then grey then
+# never shows another colour the section read passed and the failure is LoadImage
+# or inside StartImage; if it turns blue and stays blue the volume opened but the
+# section read failed.
+# Effect on the artefact: the driver grows by two constants and two calls; the
+# volume keeps its module count and its ONYX-PREBOOT markers.
+# Limits: this narrows the failure to one of four steps; it does not say why a
+# step failed, and it changes neither when nor whether the application is started.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index 888f948a46c61481109bf2d980bdb5fd80699dbf..9dffc8b575556b7c88b650ef5a07745221cd2d5f 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -68,6 +68,8 @@
+ #define ONYX_REPORT_LOAD_FAILED    0xFF, 0xFF, 0x00  // yellow: it never loaded
+ #define ONYX_REPORT_IMAGE_MISSING  0xFF, 0x00, 0x00  // red:    no volume or no PE32 section
+ #define ONYX_REPORT_ABOUT_TO_START 0x00, 0xFF, 0xFF  // cyan:   loaded, StartImage is next
++#define ONYX_REPORT_VOLUME_FOUND   0x00, 0x00, 0xFF  // blue:   the volume carrying the file exists
++#define ONYX_REPORT_SECTION_READ   0x80, 0x80, 0x80  // grey:   the PE32 section is in memory
+ 
+ STATIC BOOLEAN  mAttempted;
+ 
+@@ -233,6 +235,13 @@
+     return EFI_NOT_FOUND;
+   }
+ 
++  //
++  // One colour per completed step, because a report at the end of the sequence can
++  // only say "everything worked" or "something did not". Blue here means the volume
++  // was found, so an unchanged light blue on the panel says the scan is what failed.
++  //
++  ReportByColour (ONYX_REPORT_VOLUME_FOUND);
++
+   Status = gBS->HandleProtocol (Volume, &gEfiFirmwareVolume2ProtocolGuid, (VOID **)&Fv);
+   if (EFI_ERROR (Status)) {
+     DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "the volume with %g has no FirmwareVolume2: %r\n", File, Status));
+@@ -246,6 +255,12 @@
+   }
+ 
+   //
++  // Grey means the section read returned a buffer: the hand-off got as far as having
++  // the application bytes, and everything after this point is the loader or the app.
++  //
++  ReportByColour (ONYX_REPORT_SECTION_READ);
++
++  //
+   // BootPolicy=TRUE asks the DXE core to apply the boot policy for a boot option;
+   // BootPolicy=FALSE loads the same buffer without that step. On this board nothing
+   // has adjudicated the image yet, so a refusal from the policy path is not
