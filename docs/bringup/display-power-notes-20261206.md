@@ -78,7 +78,10 @@ state at handoff" hypothesis alive for our Nov-29-to-Dec-5 change.
 ## What follows each 0031 reading (unchanged from the preregistration)
 
 - GDSC ON: the SSPP dump names the live scanout address; repoint the menu
-  (and, if needed, the serial framebuffer) at it.
+  (and, if needed, the serial framebuffer) at it. The dump also carries the
+  geometry: SRC_SIZE (pipe+0x00) and SRC_YSTRIDE (pipe+0x10) give the real
+  width/height/stride to set beside PcdFrameBufferWidth|Height - the current
+  1280x2772 guess predates the panel knowledge (1220x2712).
 - GDSC OFF: the milestone path is display power bring-up in our firmware -
   clear GDSCR SW_COLLAPSE, wait for POWER_ON, enable the disp_cc clocks
   (byte/pixel/esc/intf per the DSI clock-names list), program the DPU
@@ -86,3 +89,28 @@ state at handoff" hypothesis alive for our Nov-29-to-Dec-5 change.
   every register it touches is now mapped.
 - Fault at the GDSCR read itself: the display island is deeper off than
   assumed (DISP_CC gated too) - reconsider before touching anything.
+
+## The minimal GDSC-OFF fix to try first (candidate 0032)
+
+If 0031 reads the core GDSCR OFF, the smallest next step is not full
+bring-up: ABL's exit path typically power-collapses the domain while leaving
+the pipeline, clocks and PHY programming intact (the panel keeps displaying
+the last pushed frame the whole time). Clearing SW_COLLAPSE (GDSCR bit 0 at
+0x0AF09000) and waiting for POWER_ON (bit 31) may restore the live DPU with
+all its programming - no clock or DSI work at all. The safe shape of that
+patch mirrors 0031's gating: read GDSCR; if OFF, write bit0=0, poll bit31
+with a bounded delay, and only after POWER_ON reads 1 touch MDSS (HW_REV,
+then the SSPP dump). Outcomes are stall-coded again:
+
+- un-collapse succeeds, HW_REV plausible, dump runs: the panel comes back
+  showing the live DEBUG log (the DPU resumes pushing from wherever its
+  pipeline still points) and the SSPP dump names the scanout buffer for the
+  menu repoint;
+- POWER_ON never rises: the domain is held off by its rail (mmcx) or by a
+  missing parent vote - blocked at the rails in this checkout (no RPMh);
+  escalate, do not touch MDSS;
+- write itself refused/faults: DISP_CC registers are write-protected in this
+  state - deeper off than assumed.
+
+If 0031 reads ON instead, skip straight to the repoint patch; no GDSC work
+is needed.
