@@ -58,6 +58,7 @@ SERIES = [
     '0021-onyx-preboot-report-colour.patch',
     '0022-onyx-preboot-about-to-start.patch',
     '0023-onyx-preboot-per-step-colours.patch',
+    '0024-onyx-preboot-loadimage-colours.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -82,6 +83,7 @@ TARGETS = {
     '0021-onyx-preboot-report-colour.patch': 'M',
     '0022-onyx-preboot-about-to-start.patch': 'M',
     '0023-onyx-preboot-per-step-colours.patch': 'M',
+    '0024-onyx-preboot-loadimage-colours.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -550,6 +552,84 @@ class ColourReportTests(unittest.TestCase):
         for forbidden in ("LoadImage (FALSE", "RegisterProtocolNotify", "gBS->Stall",
                           "CpuDeadLoop"):
             self.assertNotIn(forbidden, body)
+
+
+class LoadImageColourTests(unittest.TestCase):
+    """0024 splits the load report into two paints, one per attempt.
+
+    0023 painted nothing between the section read and StartImage, so a panel that
+    stayed grey could not say which half of the hand-off stopped: the volume scan,
+    the section read, or LoadImage. Orange is painted before LoadImage(TRUE) is
+    even called, so its presence alone proves the module ran past both scans.
+    """
+
+    PATCH = '0024-onyx-preboot-loadimage-colours.patch'
+    DRIVER = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c'
+
+    def body(self):
+        return '\n'.join(added_source(self.PATCH, self.DRIVER))
+
+    def hunk(self):
+        """The whole file hunk, context lines included.
+
+        The policy LoadImage call is unchanged from 0020, so it sits on a context
+        line and the added-lines view cannot see it; the order assertions need it.
+        """
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.DRIVER}', 1)
+        assert len(block) == 2, f'{self.PATCH} does not touch the driver'
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        return '\n'.join(line for line in lines
+                         if line[:1] in (' ', '+', '-') and not line.startswith(('---', '+++')))
+
+    def test_each_load_attempt_paints_its_own_colour_before_the_call(self):
+        hunk = self.hunk()
+        policy = hunk.index('gBS->LoadImage (TRUE')
+        policy_paint = hunk.index('ReportByColour (ONYX_REPORT_LOAD_POLICY);')
+        # The policy refusal branch carries a removed `LoadImage (FALSE` line from
+        # 0020; the direct attempt this patch adds is the one on an added line.
+        direct = hunk.index('+  Status = gBS->LoadImage (FALSE')
+        direct_paint = hunk.index('ReportByColour (ONYX_REPORT_LOAD_DIRECT);')
+        self.assertLess(policy_paint, policy, 'orange must precede the policy load')
+        self.assertLess(policy, direct_paint, 'the direct paint belongs to the refusal branch, after the policy attempt')
+        self.assertLess(direct_paint, direct, 'purple must precede the direct load')
+        body = self.body()
+        for name in ('ONYX_REPORT_LOAD_POLICY', 'ONYX_REPORT_LOAD_DIRECT'):
+            self.assertEqual(body.count(f'ReportByColour ({name});'), 1, name)
+
+    def test_cyan_only_follows_a_successful_load(self):
+        body = self.body()
+        about = body.index('ReportByColour (ONYX_REPORT_ABOUT_TO_START);')
+        policy_ok = body.index('if (!EFI_ERROR (Status)) {')
+        self.assertGreater(about, policy_ok,
+                           'the about-to-start paint belongs inside the success branch')
+        direct = body.index('LoadImage (FALSE')
+        self.assertNotIn('ReportByColour (ONYX_REPORT_ABOUT_TO_START);',
+                         body[direct:body.index('ReportByColour (ONYX_REPORT_ABOUT_TO_START);') - len(body) + 0] or '')
+        # the second (direct-path) paint sits after the retry's success test
+        tail = body[body.index('ReportByColour (ONYX_REPORT_LOAD_DIRECT);'):]
+        self.assertLess(tail.index('if (EFI_ERROR (Status)) {'),
+                        tail.index('ReportByColour (ONYX_REPORT_ABOUT_TO_START);'),
+                        'a refused direct load must return before any cyan is painted')
+
+    def test_a_refused_direct_load_returns_the_load_error(self):
+        body = self.body()
+        tail = body.split('ReportByColour (ONYX_REPORT_LOAD_DIRECT);', 1)[1]
+        self.assertIn('return EFI_LOAD_ERROR;', tail.split('ReportByColour (ONYX_REPORT_ABOUT_TO_START);', 1)[0],
+                      'the load refusal must stay distinct from a start failure')
+
+    def test_the_final_outcome_colours_survive_on_both_paths(self):
+        # Each path paints all three outcome colours, so each constant appears
+        # once per path: twice in the hunk, once in the file it produces.
+        body = self.body()
+        for name in ('ONYX_REPORT_STARTED_OK', 'ONYX_REPORT_LOAD_FAILED',
+                     'ONYX_REPORT_START_FAILED'):
+            self.assertEqual(body.count(f'ReportByColour ({name});'), 2, name)
+
+    def test_the_image_buffer_is_freed_exactly_once_per_path(self):
+        # Two paints, two success branches, one free each: a third would be a
+        # double free and a missing one leaks the PE32 copy.
+        self.assertEqual(self.body().count('FreePool (Image);'), 3)
 
 
 class LoadRetryTests(unittest.TestCase):

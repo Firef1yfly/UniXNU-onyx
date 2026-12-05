@@ -19,10 +19,21 @@
     "red": "no volume or no PE32 section carries the application"
   },
   "artefacts": {
-    "fd": {"sha256": "b0621fd8065aeef4ab5ebcd318ba8c3c16be8685e04a5f1c7fbe558884d641db", "bytes": 3145728},
-    "image": {"sha256": "b741a9272d530ce8bfb61f93e2c527277f6fee2025bf878445fc2d457766e265", "bytes": 20779008, "path": "out/onyx-diag-perstep.img", "text_offset": "0x0"}
+    "fd": {
+      "sha256": "b0621fd8065aeef4ab5ebcd318ba8c3c16be8685e04a5f1c7fbe558884d641db",
+      "bytes": 3145728
+    },
+    "image": {
+      "sha256": "b741a9272d530ce8bfb61f93e2c527277f6fee2025bf878445fc2d457766e265",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-perstep.img",
+      "text_offset": "0x0"
+    }
   },
-  "series": {"patches": 18, "added_by": "0023-onyx-preboot-per-step-colours.patch"},
+  "series": {
+    "patches": 18,
+    "added_by": "0023-onyx-preboot-per-step-colours.patch"
+  },
   "readings": [
     "blue then grey then cyan then green/magenta/yellow: every step through LoadImage passed; what remains is StartImage or the application itself",
     "blue then grey then cyan then stops: StartImage entered but never returned - hang inside UniXNU.efi",
@@ -35,5 +46,23 @@
     "that the application would work if it returned - nothing here draws a menu",
     "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
   ],
-  "hardware_tested": false
+  "hardware_tested": true,
+  "observed": {
+    "record": "docs/bringup/ladder-20261205T103331Z.json",
+    "panel": "light blue throughout, no colour change observed",
+    "timing": {
+      "away_s": 60.114,
+      "control_away_s": [
+        35.126,
+        35.348,
+        36.175
+      ],
+      "delta_s": 23.414,
+      "verdict": "slower_than_control"
+    },
+    "color_observed": "none: not blue, not grey, not cyan - the panel stayed at GraphicsConsoleDxe's light-blue clear the whole run",
+    "reading_matched": "no colour at all: the stop is at or before the first paint (the volume scan after FindApplicationVolume returns), or ReportByColour returned silently with no GOP, or the module never ran; the away time proves the hand-off still ran and cost ~24 s over control"
+  },
+  "conclusion": "The hand-off runs (away_s 60.114 vs 35.126..36.175 s control) but paints nothing: even the blue ONYX_REPORT_VOLUME_FOUND that sits immediately after FindApplicationVolume never appeared. The failure is therefore at or before the volume scan, or the paint channel itself is dead (ReportByColour returns silently when LocateProtocol for GOP fails or the mode info is NULL), or the module never dispatched. An earlier version of this record claimed grey had appeared and blamed LoadImage; that reading is retracted - no photograph or secondary read ever supported it.",
+  "next": "Patch 0024 moves the first mark earlier still: orange is painted immediately before LoadImage(TRUE), purple before the LoadImage(FALSE) retry, cyan only after a successful load. Orange alone proves the module ran past both scans; its absence keeps 'volume scan' and 'module never ran' alive as readings, which the dispatch-window probes can then separate."
 }

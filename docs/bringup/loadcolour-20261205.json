@@ -1,0 +1,33 @@
+{
+  "record_kind": "preregistration",
+  "created_utc": "2026-12-05T11:45:00Z",
+  "image": "patches/uefi/0024-onyx-preboot-loadimage-colours.patch applied on top of the reviewed series (0001,0007-0023)",
+  "image_sha256": {
+    "img": "e8dc41e87b4ed706d32276761a5067bc5b7bf138953175727446ed6def485145",
+    "fd": "df364dcf7e07f838f92037bc33dc45fdcab125e9f4cf25e12a34834617e20e46"
+  },
+  "question": "Where does the 0023 hand-off stop: volume scan, section read, LoadImage, or after a load?",
+  "paints_expected_in_order": [
+    "light blue (GraphicsConsoleDxe clear, not ours)",
+    "blue ONYX_REPORT_VOLUME_FOUND - FindApplicationVolume returned a volume",
+    "grey ONYX_REPORT_SECTION_READ - ReadSection returned a buffer",
+    "orange ONYX_REPORT_LOAD_POLICY - LoadImage(TRUE) is being called",
+    "purple ONYX_REPORT_LOAD_DIRECT - the policy path refused, direct load is being called",
+    "cyan ONYX_REPORT_ABOUT_TO_START - a load succeeded, StartImage is next",
+    "green STARTED_OK / magenta START_FAILED / yellow LOAD_FAILED - StartImage returned"
+  ],
+  "readings": {
+    "no colour at all": "the module never painted: failure is at or before the volume scan",
+    "blue only": "the volume scan succeeded, the section read failed or never ran",
+    "blue then grey": "the section read succeeded; the failure is LoadImage or later",
+    "blue grey orange": "the policy load is being attempted; failure is inside LoadImage(TRUE)",
+    "blue grey orange purple": "the policy path refused; the direct load is being attempted",
+    "blue grey orange purple cyan": "a load succeeded; StartImage is running and the next colour is its outcome",
+    "any colour then reboot": "the step that painted last is the last completed step before a reset"
+  },
+  "baseline_seconds": 35.126,
+  "baseline_source": "control records control-20261129T032838Z/035806Z/040110Z (away_s 35.126/35.348/36.175)",
+  "expected_timeline": "0023 measured away_s 60.114 (+23.4 s over control); this image should be within a few seconds of that if it reaches the same code",
+  "boot_command_safety": "fastboot boot only; never fastboot flash",
+  "planned_record": "docs/bringup/ladder-<UTC>.json via scripts/device-ladder.py boot --control"
+}

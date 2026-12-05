@@ -1,0 +1,120 @@
+# onyx port 0024: paint one colour per LoadImage attempt
+#
+# Scope: OnyxPreBootDxe.c, two colour constants and the LoadImage block of
+#   StartApplication.
+# Why: 0023's device run (b741a927, 2026-12-05 10:33Z, away_s 60.114 against a
+#   35.126..36.175 s control range) ended with no colour at all, so the failure
+#   sits at or before the first paint - the volume scan, the section read, or
+#   LoadImage itself. Orange is painted before LoadImage(TRUE) is even called,
+#   so its presence alone proves the module ran past both scans; purple proves
+#   the policy path refused; cyan then proves a load succeeded and StartImage is
+#   next.
+# Effect on the artefact: the driver keeps one LoadImage per attempt, but the
+#   two attempts are now separate branches with a paint before each and a
+#   StartImage after each success, so both paths report their own outcome
+#   colours; the volume keeps its module count and its ONYX-PREBOOT markers.
+# Limits: a colour says which step ran, not why a step failed; the paints do not
+#   change when or whether the application is started, and a panel that never
+#   turns orange still cannot be told apart from a module that never ran.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index 9dffc8b..8781187 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -68,6 +68,8 @@
+ #define ONYX_REPORT_LOAD_FAILED    0xFF, 0xFF, 0x00  // yellow: it never loaded
+ #define ONYX_REPORT_IMAGE_MISSING  0xFF, 0x00, 0x00  // red:    no volume or no PE32 section
+ #define ONYX_REPORT_ABOUT_TO_START 0x00, 0xFF, 0xFF  // cyan:   loaded, StartImage is next
++#define ONYX_REPORT_LOAD_POLICY    0xFF, 0x80, 0x00  // orange: LoadImage(TRUE) called
++#define ONYX_REPORT_LOAD_DIRECT    0x80, 0x00, 0x80  // purple: LoadImage(FALSE) called
+ #define ONYX_REPORT_VOLUME_FOUND   0x00, 0x00, 0xFF  // blue:   the volume carrying the file exists
+ #define ONYX_REPORT_SECTION_READ   0x80, 0x80, 0x80  // grey:   the PE32 section is in memory
+ 
+@@ -261,43 +263,64 @@ StartApplication (
+   ReportByColour (ONYX_REPORT_SECTION_READ);
+ 
+   //
+-  // BootPolicy=TRUE asks the DXE core to apply the boot policy for a boot option;
+-  // BootPolicy=FALSE loads the same buffer without that step. On this board nothing
+-  // has adjudicated the image yet, so a refusal from the policy path is not
+-  // evidence that the image is unusable - and the two outcomes are worth
+-  // distinguishing in the log rather than losing to a single attempt.
++  // Orange: LoadImage(TRUE) is about to be tried. If orange appears alone,
++  // the policy path worked; if orange then purple appears, the policy path
++  // refused and the direct path was tried.
+   //
++  ReportByColour (ONYX_REPORT_LOAD_POLICY);
++
+   Status = gBS->LoadImage (TRUE, gImageHandle, NULL, Image, ImageSize, &Application);
+-  if (EFI_ERROR (Status)) {
+-    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "LoadImage (boot policy) of %g failed: %r, retrying without it\n", File, Status));
+-    Status = gBS->LoadImage (FALSE, gImageHandle, NULL, Image, ImageSize, &Application);
+-    if (EFI_ERROR (Status)) {
+-      FreePool (Image);
+-      DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "LoadImage of %g failed: %r\n", File, Status));
+-      //
+-      // A load refusal and a start refusal are different reports on the panel, so
+-      // the caller can tell them apart without reading anything.
+-      //
+-      return EFI_LOAD_ERROR;
++  if (!EFI_ERROR (Status)) {
++    FreePool (Image);
++    ReportByColour (ONYX_REPORT_ABOUT_TO_START);
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "starting %g before BDS is reached: %r\n", File, EFI_SUCCESS));
++    Status = gBS->StartImage (Application, NULL, NULL);
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "the boot manager returned: %r\n", Status));
++    if (Status == EFI_SUCCESS) {
++      ReportByColour (ONYX_REPORT_STARTED_OK);
++    } else if (Status == EFI_LOAD_ERROR) {
++      ReportByColour (ONYX_REPORT_LOAD_FAILED);
++    } else {
++      ReportByColour (ONYX_REPORT_START_FAILED);
+     }
++    return Status;
+   }
+ 
+-  FreePool (Image);
+-
+   //
+-  // Painted before the application runs, so a hang inside it is distinguishable
+-  // from a failure to get this far: cyan on the panel means the buffer loaded and
+-  // the next call is StartImage, and a panel that is still blue means the hand-off
+-  // never reached that call at all.
++  // Purple: the boot-policy load refused; trying the same buffer without policy.
++  // If purple appears but no cyan follows, both load attempts failed.
+   //
+-  ReportByColour (ONYX_REPORT_ABOUT_TO_START);
++  ReportByColour (ONYX_REPORT_LOAD_DIRECT);
++
++  Status = gBS->LoadImage (FALSE, gImageHandle, NULL, Image, ImageSize, &Application);
++  if (EFI_ERROR (Status)) {
++    FreePool (Image);
++    DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "LoadImage of %g failed: %r\n", File, Status));
++    //
++    // A load refusal and a start refusal are different reports on the panel, so
++    // the caller can tell them apart without reading anything.
++    //
++    return EFI_LOAD_ERROR;
++  }
++
++  FreePool (Image);
+ 
+-  DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "starting %g before BDS is reached: %r\n", File, EFI_SUCCESS));
++  ReportByColour (ONYX_REPORT_ABOUT_TO_START);
++  DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "starting %g loaded without policy: %r\n", File, EFI_SUCCESS));
+   Status = gBS->StartImage (Application, NULL, NULL);
+   DEBUG ((DEBUG_ERROR, ONYX_PREBOOT_PREFIX "the boot manager returned: %r\n", Status));
++  if (Status == EFI_SUCCESS) {
++    ReportByColour (ONYX_REPORT_STARTED_OK);
++  } else if (Status == EFI_LOAD_ERROR) {
++    ReportByColour (ONYX_REPORT_LOAD_FAILED);
++  } else {
++    ReportByColour (ONYX_REPORT_START_FAILED);
++  }
++
+   return Status;
+ }
+ 
++
+ /**
+   Fill the whole screen with one colour, so the hand-off result survives the
+   console driver having taken the framebuffer away from the debug console.

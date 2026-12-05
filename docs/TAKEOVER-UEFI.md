@@ -1488,8 +1488,8 @@ so a single boot narrows the failure to one of volume scan, FirmwareVolume2 read
 read, LoadImage or StartImage - instead of "something failed somewhere".
 
 Built and bound: FD `b0621fd8`, image `b741a927` (out/onyx-diag-perstep.img). Readings pre-registered
-in `docs/bringup/perstep-20261205.json`. Nothing here has run on hardware yet; the next device
-attempt boots this image and reads the colour.
+in `docs/bringup/perstep-20261205.json`. The device attempt has since run; its result is the next
+round below.
 
 ## Status of the colour channel
 
@@ -1497,7 +1497,38 @@ attempt boots this image and reads the colour.
 | --- | --- | --- |
 | 0021 | 1270a1e5 | light blue; report at end of StartApplication never reached |
 | 0022 | d9edda37 | light blue; cyan before StartImage never appears |
-| 0023 | b741a927 | built and bound, awaiting device |
+| 0023 | b741a927 | ran: light blue throughout, no colour at all (see the round below) |
 
 The rule from the first two rounds stands: a report at the end of a sequence can only say yes or
 no; a report before each step turns the sequence into a place.
+
+## Round recorded 2026-12-05: 0023 ran, and 0024 paints before each LoadImage
+
+The 0023 image ran on hardware (ladder-20261205T103331Z.json, image `b741a927`): light blue throughout,
+no colour at all, 60.114 s away from fastboot against the 35.126/35.348/36.175 s control range.
+That is a stronger silence than the earlier ones: the hand-off ran and cost about 24 s over control,
+but the first paint - blue, which sits after `FindApplicationVolume` returns - never appeared. The
+failure is therefore at or before the volume scan, or the module never ran, and no log can separate
+those because DEBUG past module 58 goes into a buffer nothing displays.
+
+Patch `0024` moves the first mark earlier still: orange is painted immediately before
+`LoadImage(TRUE, ...)` is called, purple before the `LoadImage(FALSE, ...)` retry, and cyan only
+after a load succeeds. A panel that never turns orange now names the stop as the volume scan, the
+section read or the module itself; orange alone proves the module ran past both scans and the policy
+load was attempted; orange then purple proves the policy path refused.
+
+Built and bound: FD `df364dcf`, image `e8dc41e8` (out/onyx-diag-loadcolour.img). Readings
+pre-registered in `docs/bringup/loadcolour-20261205.json`.
+
+## Status of the colour channel
+
+| patch | image | result |
+| --- | --- | --- |
+| 0021 | 1270a1e5 | light blue; report at end of StartApplication never reached |
+| 0022 | d9edda37 | light blue; cyan before StartImage never appears |
+| 0023 | b741a927 | light blue; even the post-scan blue never appeared |
+| 0024 | e8dc41e8 | built and bound, awaiting device |
+
+The rule from the first two rounds stands: a report at the end of a sequence can only say yes or
+no; a report before each step turns the sequence into a place. 0024 moves the first mark to the
+earliest point the loader can still be told apart from the module.
