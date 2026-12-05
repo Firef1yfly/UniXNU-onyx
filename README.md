@@ -2,41 +2,45 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Experimental reconstruction. No successful UEFI boot is claimed yet** — the
-firmware runs on the device, dispatches most of its DXE drivers and then stops by
-itself about nine seconds in, around the `BdsDxe`/`ConPlatformDxe` window; the
-board resets and returns to Android. No boot option, menu or OS has ever been
-reached. Nothing has been flashed; every device test used `fastboot boot` only.
+**Experimental reconstruction. No boot into the UniXNU menu is claimed yet** —
+the firmware runs on the device, dispatches its DXE drivers, starts the UniXNU
+application directly from the dispatch path and reaches the menu's ten-second
+auto-boot countdown; the panel then shows no menu and the board resets back to
+Android. What the panel does show is several screens of `DEBUG` text through the
+platform `SerialPortLib`, after which it turns a uniform light blue whose origin
+is still being pinned down. No boot option, menu or OS has ever been *reached
+visibly*, and nothing has been flashed; every device test used `fastboot boot`
+only.
 
 ## Current scope
 
 - Target: Redmi Turbo 4 Pro, codename `onyx`, SM8735, running OS `4.0.4.0.XOLCNXM`
   (fingerprint `Redmi/onyx/onyx:17/CP2A.260605.016/OS4.0.4.0.XOLCNXM:user/release-keys`).
 - Provisional OS profile: upstream `ipados-17.7.11-21H461`.
-- `board.example = true` deliberately keeps unfinished inputs from being treated as
-  production configuration.
-- The selected generic components are not proof of storage, display, touch, GPU,
+- `board.example = false`: this is a real device port, and the upstream example
+  guard lets the official firmware step run.
+- The selected generic components are not proof of storage, touch, GPU,
   network or power support.
 - The minimal DTS retains zero-size DRAM on purpose; no memory range is inferred
   from another SM8735 phone.
-- Firmware status is `planned` in [porting.toml](porting.toml); all areas remain
-  unverified on hardware.
+- Firmware status in [porting.toml](porting.toml) tracks the bring-up; the menu
+  and OS are still unverified on hardware.
 
 ## Where the firmware stands
 
-A DEBUG CLANGPDB Mu-Silicium build succeeds and the resulting 3 MiB volume passes
-an offline, byte-level acceptance check. On the device the volume dispatches the
-DXE drivers up to `GraphicsConsoleDxe` — three screens of `DEBUG` text through the
-platform `SerialPortLib` are on record — and then stops by itself; the board resets
-and Android comes back about 44 s after the `fastboot boot` command.
-
-The reset is **not** a fixed watchdog deadline: moving a probe driver to the first
-position in the firmware volume and stalling it for 25 s moved the total time by
-24 s. A marker driver walked through the dispatch list shows the 44th module runs
-and the 56th does not, so the stop is inside `VcsDxe … PrintDxe`, which starts at
-`BdsDxe`. The hand-off owned by `PlatformBootManagerAfterConsole()` through the
-platform's `DeviceBootManagerLib` therefore has not had a chance to run yet. Read
-[the takeover record](docs/TAKEOVER-UEFI.md) before changing anything here.
+A DEBUG CLANGPDB Mu-Silicium build succeeds, the resulting 3 MiB volume passes
+an offline, byte-level acceptance check, and the packed image boots far enough
+that the `OnyxPreBootDxe` hand-off (patches `0016`–`0027`) connects the block
+devices and console input, finds the firmware volume carrying the application,
+loads its PE32 section and calls `StartImage`. The menu then runs with a
+ten-second auto-boot countdown ([`menu-payload` config](menu-payload/EFI/UniXNU/unixnu.toml)
+`timeout = 10`); when nobody presses a key it boots the default entry, and the
+board resets back to Android. The away-from-fastboot time of every attempt is
+measured against three control records (35.126 / 35.348 / 36.175 s), so the
+timeline — not the panel — is currently the readable channel: the DEBUG log
+disappears behind a uniform light blue early in the boot, and the patches
+0016–0027 turn each hand-off step into seconds the harness already measures.
+Read [the takeover record](docs/TAKEOVER-UEFI.md) before changing anything here.
 
 ### The onyx boot loader adds `text_offset` to the jump address
 
@@ -83,7 +87,7 @@ structural only; it does not prove dispatch, memory safety or boot.
 ## Checks
 
 ```sh
-python3 -m unittest discover -s tests -p 'test_*.py'      # 203 tests; upstream-tree ones skip
+python3 -m unittest discover -s tests -p 'test_*.py'      # 342 tests; upstream-tree ones skip
 UNIXNU_UEFI=../Mu-Silicium python3 scripts/check-firmware-inputs.py
 python3 scripts/check-payload-config.py ../menu-payload/EFI/UniXNU/unixnu.toml --unixnu ../UniXNU --require-tools
 python3 scripts/check-inputs.py --unixnu ../UniXNU       # expected to fail closed
@@ -105,8 +109,8 @@ The record check is run by CI on every push, and it compares the push range agai
 findings fails. `tests/test_porting_record.py` runs the same command, so that
 failure happens locally first.
 
-`check-inputs.py` failing is correct while the example gate, DRAM evidence and
-`inputs.toml` provenance are missing; do not weaken it to get a green result.
+`check-inputs.py` reports one PENDING item (`dts.memory` wants the compiled DTB);
+fail-closed on anything beyond that — do not weaken it to get a green result.
 
 `check-payload-config.py` exists because a payload that looks right can be
 silently ignored: `[ui] tools = true` is not read by `Config.c` (Tools is an entry
@@ -134,6 +138,13 @@ The Mu-Silicium side is carried as a series in [patches/uefi](patches/uefi):
 | `0018` | moves `UniXNURamDiskDxe` out of `onyx.fdf` (where dispatch never reached it) into `Include/DXE.inc` directly before `OnyxPreBootDxe` - the menu reads its configuration from a filesystem, and the payload ramdisk is the only one a fresh boot has |
 | `0019` | moves the start below `ButtonsDxe`, the only module here that publishes a keypad: above it the menu draws and ignores every key |
 | `0020` | retries the application load without the boot policy, so a refusal of that step cannot be mistaken for a refusal of the image |
+| `0021` | the hand-off reports its result as a full-screen colour through GOP (green/magenta/yellow/red), because the DEBUG log cannot survive the console claiming the framebuffer |
+| `0022` | paints cyan immediately before `StartImage`, separating a hang inside the application from a failure before it |
+| `0023` | one colour per completed step: blue after the volume scan, grey after the PE32 section read |
+| `0024` | one colour before each `LoadImage` attempt: orange for the policy path, purple for the direct retry |
+| `0025` | paints white at the module entry (before anything) and navy after the connects, and makes the volume scan countable with a 3 s stall per probed firmware volume |
+| `0026` | each dead paint link costs its own timeline seconds (4 s no GOP, 5 s unusable mode, 7 s refused Blt) and the outcome colour is held 20 s |
+| `0027` | the outcome stall is length-coded (20/26/32/38 s) and `DeviceBootManagerUnableToBoot` stalls 30 s so the log's last page is photographable before the dead loop |
 
 `0002` and `0003` were withdrawn: their content now lives in `0007`, `0008` and
 `0009`. The remaining series applies cleanly, in order, to a fresh

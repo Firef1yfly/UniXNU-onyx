@@ -2,9 +2,10 @@
 
 [English](README.md) | 简体中文
 
-**实验性重建项目。目前尚未实现任何成功的 UEFI 启动** —— 固件能在真机上运行并派发大部分
-DXE 驱动，但在约 9 秒处自行停住（`BdsDxe`/`ConPlatformDxe` 一带），随后板子复位回到
-Android；从未到达任何启动项、菜单或操作系统。全程未刷写任何分区，所有设备测试都只使用
+**实验性重建项目。目前尚未实现可见的 UniXNU 菜单启动** —— 固件能在真机上运行，派发 DXE
+驱动，从派发路径直接启动 UniXNU 应用并到达菜单的 10 秒自动引导倒计时；随后面板上并未出现
+菜单，板子复位回到 Android。面板能看到的是几屏经平台 `SerialPortLib` 输出的 `DEBUG` 文本，
+之后整屏变成纯浅蓝色，其来源仍在定位。全程未刷写任何分区，所有设备测试都只使用
 `fastboot boot`。
 
 ## 当前范围
@@ -12,22 +13,21 @@ Android；从未到达任何启动项、菜单或操作系统。全程未刷写�
 - 目标机型：Redmi Turbo 4 Pro，代号 `onyx`，SM8735，系统 `4.0.4.0.XOLCNXM`
   （fingerprint `Redmi/onyx/onyx:17/CP2A.260605.016/OS4.0.4.0.XOLCNXM:user/release-keys`）。
 - 暂定 OS profile：上游 `ipados-17.7.11-21H461`。
-- 刻意保持 `board.example = true`，避免把未完成的输入当作生产配置使用。
-- 所选用的通用组件**不构成**存储、显示、触控、GPU、网络或电源已可用的证据。
+- `board.example = false`：这是真机移植仓库，上游的 example 守卫已放行官方固件构建步骤。
+- 所选用的通用组件**不构成**存储、触控、GPU、网络或电源已可用的证据。
 - 最小 DTS 故意保留零尺寸 DRAM；不从其他 SM8735 机型推断内存区间。
-- 固件在 [porting.toml](porting.toml) 中状态为 `planned`，所有领域在真机上都未经验证。
+- [porting.toml](porting.toml) 中的固件状态随移植推进更新；菜单与 OS 在真机上仍未验证。
 
 ## 固件当前进度
 
-Mu-Silicium 的 DEBUG CLANGPDB 构建可以通过，产出的 3 MiB 固件卷通过离线的字节级
-验收检查。在真机上该固件卷派发到 `GraphicsConsoleDxe` 一带——面板上留下三屏经平台
-`SerialPortLib` 输出的 `DEBUG` 文本——然后自行停住，板子在命令后约 44 秒复位、Android
-重新起来。
-
-这个复位**不是**固定的看门狗死线：把一个探针驱动挪到固件卷第一位并停顿 25 秒，总时长
-随之增加了 24 秒。用"标记驱动沿派发顺序移动"的二分法可测出第 44 个模块执行了、第 56 个
-没有，所以停点落在 `VcsDxe … PrintDxe` 区间，起点正是 `BdsDxe`。也就是说由
-`PlatformBootManagerAfterConsole()` 经 `DeviceBootManagerLib` 负责的交棒还没有机会运行。
+Mu-Silicium 的 DEBUG CLANGPDB 构建可以通过，产出的 3 MiB 固件卷通过离线的字节级验收
+检查，打包出的镜像在真机上走得很远：`OnyxPreBootDxe` 交棒（补丁 `0016`–`0027`）连接块设备
+与控制台输入、找到承载应用的固件卷、读出 PE32 段并调用 `StartImage`。菜单随后以 10 秒自动
+引导倒计时运行（[`menu-payload` 配置](menu-payload/EFI/UniXNU/unixnu.toml) `timeout = 10`）；
+无人按键时它引导默认条目，板子复位回到 Android。每次尝试离开 fastboot 的时长都与三条
+control 记录（35.126 / 35.348 / 36.175 秒）对比，所以当前可读的通道是**时间线而不是面板**：
+DEBUG 日志在开机早期就被整屏浅蓝盖住，补丁 0016–0027 把交棒的每一步都变成了工具本来就在
+测量的秒数。
 改动这里任何内容之前，请先阅读[接手记录](docs/TAKEOVER-UEFI.md)。
 
 ### onyx 的 bootloader 会把 `text_offset` 加到跳转地址上
@@ -71,10 +71,10 @@ FAT、英文 Unicode collation、AdvancedLogDxe。该检查只覆盖结构，**�
 ## 检查项
 
 ```sh
-python3 -m unittest discover -s tests -p 'test_*.py'      # 203 项；依赖上游树的用例会跳过
+python3 -m unittest discover -s tests -p 'test_*.py'      # 342 项；依赖上游树的用例会跳过
 UNIXNU_UEFI=../Mu-Silicium python3 scripts/check-firmware-inputs.py
 python3 scripts/check-payload-config.py ../menu-payload/EFI/UniXNU/unixnu.toml --unixnu ../UniXNU --require-tools
-python3 scripts/check-inputs.py --unixnu ../UniXNU       # 预期失败（fail-closed）
+python3 scripts/check-inputs.py --unixnu ../UniXNU       # 仅剩一条 PENDING（dts.memory）
 python3 ../UniXNU/scripts/porting-record.py check --device . --base origin/main
 ```
 
@@ -118,6 +118,13 @@ Mu-Silicium 侧的改动以补丁序列形式维护在 [patches/uefi](patches/ue
 | `0018` | 把 `UniXNURamDiskDxe` 从 `onyx.fdf`（派发根本到不了）挪进 `Include/DXE.inc`、排在 `OnyxPreBootDxe` 正前方——菜单从文件系统读配置，而刚启动的板子上唯一的文件系统就是这个载荷 ramdisk |
 | `0019` | 把启动点挪到 `ButtonsDxe` 之后——它是本卷里唯一发布键盘输入的模块，排在它之前菜单会画出来但按键全无反应 |
 | `0020` | 关掉 boot policy 再重试一次应用加载，避免把「策略步骤被拒」误当成「镜像不可用」 |
+| `0021` | 交棒结果经 GOP 整屏填色上报（绿/洋红/黄/红），因为 DEBUG 日志无法在控制台接管帧缓冲后存活 |
+| `0022` | 在 `StartImage` 之前画青色，把「应用内部挂住」与「走到它之前就失败」分开 |
+| `0023` | 每个完成的步骤一种颜色：卷扫描后蓝，PE32 段读出后灰 |
+| `0024` | 每次 `LoadImage` 尝试之前各一种颜色：策略路径橙，直接重试紫 |
+| `0025` | 模块入口处（一切之前）画白色、连接完成后画深蓝，并让卷扫描可计数——每探测一个固件卷停 3 秒 |
+| `0026` | 每条失效的绘制链路按时间线计费（4 秒无 GOP、5 秒模式不可用、7 秒 Blt 被拒），结局色保持 20 秒 |
+| `0027` | 结局停顿按长度编码（20/26/32/38 秒），`DeviceBootManagerUnableToBoot` 先停 30 秒让日志末页可拍照 |
 
 `0002`、`0003` 已撤回，内容并入 `0007`、`0008`、`0009`。其余序列可在全新的
 `Firef1yfly/Mu-Silicium` 检出上按顺序干净应用，并精确重建出产出"已验收固件卷"的那棵树
