@@ -1,0 +1,42 @@
+{
+  "record_kind": "pre_registration",
+  "schema_version": 1,
+  "created_utc": "2026-12-05T17:58:00Z",
+  "title": "GDSC un-collapse scout: act on a collapsed display island, then dump the SSPP sources (patch 0032)",
+  "question": "Can the collapsed MDSS display GDSC be restored by clearing SW_COLLAPSE alone - and either way, which physical address do the SSPP source registers name as the live scanout buffer?",
+  "why": [
+    "The 2026-12-05 runs (0023..0030, seven boots) all showed a dead panel channel, so the expected 0031 reading is GDSC OFF. A collapsed domain with the pipeline, clocks and PHY programming intact is exactly what a command-mode panel makes invisible while everything else survives - the smallest fix is clearing SW_COLLAPSE (0x0AF09000 bit 0) and polling POWER_ON (bit 31) for 2000 us, the exact Linux gdsc enable shape (drivers/clk/qcom/gdsc.c, verified 2026-12-06: PWR_ON_MASK=BIT(31), SW_COLLAPSE_MASK=BIT(0), STATUS_POLL_TIMEOUT_US=2000).",
+    "The write is safe in every state the register can be in: writing bit 0 of an already-on GDSCR is a no-op the kernel itself performs for votable domains at probe. The kernel steps deliberately omitted: RETAIN_MEM|RETAIN_PERIPH CXC writes (offsets live in kernel clock tables, not the DT), the interconnect vote and the parent-supply raise (no RPMh in this checkout; the stock DT gdsc nodes carry parent-supply).",
+    "After POWER_ON (initially set or restored), the SSPP dump runs exactly as in 0031: seven pipes at the stock DT offsets (0x5000 0x7000 0x25000 0x27000 0x29000 0x2B000 0x2D000), first 0x40 bytes each - the register reading back as a physical RAM address names the buffer the menu must draw into, and SRC_SIZE/SRC_YSTRIDE give the real geometry for the PcdFrameBuffer repoint."
+  ],
+  "artefacts": {
+    "fd": {
+      "sha256": "955870444a056e9e869a6bab809df908cf99e4ba2693d89c58b33525200d39d1",
+      "bytes": 3145728
+    },
+    "image": {
+      "sha256": "f335bfec58522d64a303af4eec94cb561a46b5c5a9958a913d4a3510bf60d892",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-gdsc2.img",
+      "text_offset": "0x0"
+    },
+    "dtb": {
+      "sha256": "42dc9ca6223c3b0ba61d6960c611bca08ddeb2283d41657cbf2d0fe7f88d013f"
+    }
+  },
+  "series": {
+    "patches": 27,
+    "added_by": "0032-onyx-gdsc-uncollapse-scout.patch"
+  },
+  "readings": [
+    "away_s about 80 s (the 20 s dump-path stall): the dump ran - the GDSC was already on, or the un-collapse restored it. The SSPP lines name the scanout buffer (a value in the RAM range); if the panel shows the log, the GDSCR words before/after and the dump are photographable directly. If the panel also came back to live text, the DPU resumed pushing and the menu repoint is the next patch",
+    "away_s about 68 s (the 8 s rail-held stall): the GDSCR reported OFF, the SW_COLLAPSE clear did not bring POWER_ON up within 2 ms - the domain is held by its rail (mmcx) or a missing parent vote; MDSS was not touched; the milestone path needs a way to raise rails this checkout does not have (escalate at the XBL/RPMh level, or find the votes already in place)",
+    "away_s about 57 s (the 0030 shape: cut at the scout, grey then black then reset): an MMIO access inside the scout faulted - either the GDSCR read itself (the display island deeper off than assumed), or an MDSS read despite a reported POWER_ON (the domain claimed up but the island is dead); both push the work deeper, and the reset-then-grey panel afterwards is the thing to photograph",
+    "no reset and away near the plain-boot baseline with no added stall: the scout did not dispatch; check the image hash and the DXE.inc placement before reading anything else"
+  ],
+  "does_not_prove": [
+    "a milestone: milestone 1 still needs one image hash cold-booting to an interactive menu three times with a saved log each time",
+    "a rail fix: this patch cannot raise mmcx or a parent supply - a rail-held reading is a boundary of this checkout, not a solved step"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}

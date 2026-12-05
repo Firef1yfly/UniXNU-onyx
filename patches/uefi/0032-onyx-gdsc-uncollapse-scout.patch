@@ -1,0 +1,175 @@
+# onyx port 0032: un-collapse the display GDSC, then dump the SSPP sources
+#
+# Scope: OnyxDisplayScoutDxe.c only (rewritten from the 0031 read-only
+#   version; MemoryMapLib and the INF position are unchanged).
+# Why: the 2026-12-05 runs (0023..0030, seven boots) all showed a dead panel
+#   channel, so the expected 0031 reading is GDSC OFF - and a collapsed
+#   domain with the pipeline, clocks and PHY programming intact is exactly
+#   what a command-mode panel makes invisible while everything else survives.
+#   This revision acts on that reading instead of stopping: it clears
+#   SW_COLLAPSE (GDSCR bit 0 at 0x0AF09000) and polls POWER_ON (bit 31) for
+#   up to 2000 us, the exact Linux gdsc enable shape checked against
+#   upstream drivers/clk/qcom/gdsc.c (PWR_ON_MASK=BIT(31),
+#   SW_COLLAPSE_MASK=BIT(0), STATUS_POLL_TIMEOUT_US=2000). Writing bit 0 of
+#   an already-on GDSCR is a no-op the kernel itself performs for votable
+#   domains at probe, so the write is safe in every state the register can
+#   be in. The kernel sequence steps this patch deliberately omits: the
+#   RETAIN_MEM|RETAIN_PERIPH CXC writes (offsets live in kernel clock
+#   tables, not the DT), the interconnect vote and the parent-supply raise
+#   (no RPMh here; the stock DT gdsc nodes carry parent-supply). Retained
+#   register content is treated as likely: the panel was still displaying
+#   when 0030 faulted, so the collapse - if real - happened late and clean.
+#   After POWER_ON (initially set or restored), the SSPP dump runs exactly
+#   as in 0031: seven pipes at the stock DT offsets, first 0x40 bytes each.
+# Limits: a rail-held domain (mmcx or a missing parent vote) stays off -
+#   POWER_ON never rises, MDSS is not touched, 8 s stall; a dump path costs
+#   20 s; a fault before either stall (the GDSCR read itself, or an MDSS
+#   read despite a reported POWER_ON) is the ~57 s reading. This patch
+#   writes one 32-bit MMIO register - the first display write of the series;
+#   it changes no clock, no PHY and no panel state, and it cannot loop (the
+#   poll is bounded).
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c
+index 16a7d78..01d880b 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c
+@@ -1,50 +1,41 @@
+ /** @file
+-  onyx display scout v2: gate every MDSS access on the display GDSC power
+-  status, then dump the SSPP source registers of the real DPU layout.
++  onyx display scout v3: un-collapse the display GDSC when it is off, then
++  dump the SSPP source registers of the real DPU layout.
+ 
+   Copyright (c) 2026, UniXNU contributors. All rights reserved.
+   SPDX-License-Identifier: BSD-2-Clause-Patent
+ 
+-  What changed since 0030, and why (2026-12-06, offline evidence):
+-
+-  - The stock dtbo names the panel "nt37801 amoled cmd mode dsi csot panel
+-    with DSC" - qcom,mdss-dsi-panel-type = "dsi_cmd_mode". A command-mode
+-    panel self-refreshes from its own GRAM: a uniform grey on the panel can
+-    persist with the DPU fully powered down. That unifies every reading so
+-    far: writes to Display_Reserved (0xFC800000) and Display_Demura
+-    (0xB81C0000) never appeared (0028/0029), the 0030 scout faulted the bus
+-    on its very first MDSS read (grey, black, watchdog reset ~22 s), and the
+-    2026-11-29 boots DID show the DEBUG log - the DPU was still alive then.
+-
+-  - The 0030 fault therefore reads as: ABL powers the MDSS GDSC down before
+-    jumping, and reading registers inside a collapsed GDSC raises an SError
+-    that the armed watchdog turns into a reset. The DT puts the display GDSCs
+-    in the DISP_CC block: disp_cc_mdss_core_gdsc = /soc/qcom,gdsc@af09000,
+-    disp_cc_mdss_core_int2_gdsc = /soc/qcom,gdsc@af0b000. The Linux clock
+-    driver reads those status registers with the domain collapsed at probe
+-    time, so they are safe to read first; an MDSS read is only attempted when
+-    the core GDSCR reports POWER_ON (bit 31).
+-
+-  - The 0030 SSPP geometry was wrong regardless: the stock DT declares seven
+-    pipes at qcom,sde-sspp-off = 0x5000 0x7000 0x25000 0x27000 0x29000 0x2B000
+-    0x2D000 - non-uniform, not six pipes at a 0x400 stride. This dump uses the
+-    DT offsets and reads each pipe's first 0x40 bytes, which hold SRC_SIZE,
+-    SRC_XY, SRC_OUT_SIZE and the source address the scanout fetches from.
+-
+-  - The memory map now declares DISP_CC (0x0AF00000, 0x10000 bytes - the
+-    GDSC nodes live inside it) and shrinks MDSS to 0x100000 so the two
+-    regions cannot overlap; the MDP core the DT names is 0x93800 bytes.
+-
+-  Outcome is also encoded in time, because the panel channel is unreliable:
+-  the GDSC-ON path (which then reads MDSS) stalls 20 s before returning; the
+-  GDSC-OFF path stalls 8 s. The away-from-fastboot seconds name the branch
+-  even when nothing is visible. Limits: read-only - no display state changes;
+-  if the DISP_CC read itself faults, the reset comes before either stall and
+-  that reading says the display island is even deeper off than assumed. The
+-  GDSC bit convention (POWER_ON_STATUS = bit 31) follows the Linux qcom gdsc
+-  driver; if it is wrong, the MDSS dump is skipped for a live display - the
+-  two GDSCR raw values still print, so the convention is recoverable from
+-  the log.
++  v2 (patch 0031) proved the safe-read ordering: the DISP_CC GDSCR status
++  registers can be read with the domain collapsed, and every MDSS access is
++  gated on the core POWER_ON bit. The 2026-12-05 runs (0023..0030, seven
++  boots) all showed a dead panel channel, so the expected reading is OFF -
++  and this revision acts on it instead of stopping.
++
++  When the core GDSCR reports OFF, v3 clears SW_COLLAPSE (bit 0) and polls
++  POWER_ON (bit 31) for up to 2000 us - the exact Linux gdsc enable shape
++  (drivers/clk/qcom/gdsc.c, checked 2026-12-06: PWR_ON_MASK=BIT(31),
++  SW_COLLAPSE_MASK=BIT(0), STATUS_POLL_TIMEOUT_US=2000). Writing bit 0 of a
++  GDSCR that is already on is a no-op the kernel itself performs for votable
++  domains at probe time, so the write is safe in every state the register
++  can be in. What the kernel sequence does and this patch deliberately does
++  not: RETAIN_MEM|RETAIN_PERIPH CXC writes (offsets live in kernel clock
++  tables, not the DT), the interconnect vote and the parent-supply raise
++  (no RPMh here; the stock DT gdsc nodes carry parent-supply for a reason).
++  If POWER_ON still does not rise, the domain is held by its rail - stop,
++  do not touch MDSS. Retained register content is treated as likely: the
++  panel was still displaying when 0030 faulted, so the collapse - if real -
++  happened late and clean.
++
++  If the domain comes back (or was never off), the SSPP dump runs exactly as
++  in 0031: seven pipes at the stock DT offsets, first 0x40 bytes each, where
++  SRC_SIZE, SRC_XY, SRC_OUT_SIZE and the scanout source address live - the
++  register reading back as a physical RAM address names the buffer the menu
++  must draw into.
++
++  Outcome is also encoded in time: any path that reaches the dump stalls
++  20 s; a rail-held domain stalls 8 s. The raw GDSCR words before and after
++  the attempt print either way, so the branch is recoverable from the log
++  when the panel shows it.
+ **/
+ 
+ #include <Uefi.h>
+@@ -66,6 +57,13 @@
+ #define ONYX_CORE_GDSCR      (ONYX_DISP_CC_BASE + 0x9000)
+ #define ONYX_INT2_GDSCR      (ONYX_DISP_CC_BASE + 0xB000)
+ #define ONYX_GDSC_POWER_ON   BIT31
++#define ONYX_GDSC_SW_COLLAPSE BIT0
++
++//
++// The Linux gdsc enable polls POWER_ON for up to 2 ms (STATUS_POLL_TIMEOUT_US).
++//
++#define ONYX_GDSC_POLLS      40
++#define ONYX_GDSC_POLL_US    50
+ 
+ //
+ // The stock DT pipe offsets, relative to the MDSS base: seven SSPP pipes,
+@@ -132,13 +130,36 @@ OnyxDisplayScoutEntry (
+ 
+   if ((CoreGdscr & ONYX_GDSC_POWER_ON) == 0) {
+     //
+-    // The display island is collapsed: every MDSS read would fault exactly
+-    // as 0030 did, and the grey on the panel is the command-mode panel
+-    // refreshing its own GRAM. Say so and get out.
++    // Un-collapse: clear SW_COLLAPSE exactly as gdsc_toggle_logic does for
++    // a power-on, then poll POWER_ON for 2 ms. A no-op when the domain is
++    // held by a rail; harmless when it is already on.
+     //
+-    DEBUG ((DEBUG_ERROR, ONYX_SCOUT_PREFIX "GDSC OFF - MDSS unreadable, panel self-refresh grey\n"));
+-    gBS->Stall (8 * 1000 * 1000);
+-    return EFI_SUCCESS;
++    MmioAnd32 (ONYX_CORE_GDSCR, (UINT32)~ONYX_GDSC_SW_COLLAPSE);
++
++    for (Pipe = 0; Pipe < ONYX_GDSC_POLLS; Pipe++) {
++      gBS->Stall (ONYX_GDSC_POLL_US);
++      if ((MmioRead32 (ONYX_CORE_GDSCR) & ONYX_GDSC_POWER_ON) != 0) {
++        break;
++      }
++    }
++
++    CoreGdscr = MmioRead32 (ONYX_CORE_GDSCR);
++    DEBUG ((
++      DEBUG_ERROR,
++      ONYX_SCOUT_PREFIX "un-collapse: GDSCR = 0x%08x (POWER_ON=%d)\n",
++      CoreGdscr,
++      (CoreGdscr & ONYX_GDSC_POWER_ON) ? 1 : 0
++      ));
++
++    if ((CoreGdscr & ONYX_GDSC_POWER_ON) == 0) {
++      //
++      // Rail-held (mmcx or a missing parent vote): no RPMh in this firmware.
++      // Do not touch MDSS - that is the fault 0030 died of.
++      //
++      DEBUG ((DEBUG_ERROR, ONYX_SCOUT_PREFIX "GDSC held off by rail - MDSS untouched\n"));
++      gBS->Stall (8 * 1000 * 1000);
++      return EFI_SUCCESS;
++    }
+   }
+ 
+   DEBUG ((

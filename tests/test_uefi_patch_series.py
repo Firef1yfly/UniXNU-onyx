@@ -66,6 +66,7 @@ SERIES = [
     '0029-onyx-preboot-blink-two-regions.patch',
     '0030-onyx-display-scout.patch',
     '0031-onyx-gdsc-gated-display-scout.patch',
+    '0032-onyx-gdsc-uncollapse-scout.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -98,6 +99,7 @@ TARGETS = {
     '0029-onyx-preboot-blink-two-regions.patch': 'M',
     '0030-onyx-display-scout.patch': 'M',
     '0031-onyx-gdsc-gated-display-scout.patch': 'M',
+    '0032-onyx-gdsc-uncollapse-scout.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -1117,6 +1119,85 @@ class GdscGateTests(unittest.TestCase):
         self.assertIn('"DISP_CC",            0x0AF00000, 0x00010000, AddDev, MMAP_IO', body)
         self.assertNotIn('0x00134000', body,
                          'the shrunk MDSS must no longer reach into DISP_CC')
+
+
+class GdscUnCollapseTests(unittest.TestCase):
+    """0032: the scout un-collapses a rail-collapsed display GDSC, then dumps.
+
+    The seven 2026-12-05 boots all showed a dead panel channel, so GDSC OFF
+    is the expected reading and the scout acts on it: clear SW_COLLAPSE
+    (verified bit 0), poll POWER_ON (verified bit 31) for 2 ms - the Linux
+    gdsc enable shape - and only after POWER_ON reads 1 touch MDSS. The
+    kernel's RETAIN CXC writes, interconnect vote and parent-supply raise
+    are deliberately omitted (no RPMh here); a rail-held domain is the 8 s
+    branch, a dump path the 20 s branch. The file tail (the MDSS read, the
+    SSPP dump, the 20 s stall) is byte-identical to the 0031 endpoint, so it
+    sits outside this patch's hunks: order assertions against it read the
+    live Mu-Silicium tree, which check-firmware-inputs.py already pins to the
+    series endpoint blob for blob.
+    """
+
+    PATCH = '0032-onyx-gdsc-uncollapse-scout.patch'
+    SCOUT = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c'
+
+    def hunk(self):
+        """The whole file hunk, context lines included."""
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.SCORCH_FALLBACK()}', 1)
+        assert len(block) == 2, f'{self.PATCH} does not touch the scout'
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        return '\n'.join(line for line in lines
+                         if line[:1] in (' ', '+', '-') and not line.startswith(('---', '+++')))
+
+    @staticmethod
+    def SCORCH_FALLBACK():
+        return GdscUnCollapseTests.SCOUT
+
+    def live_scout(self):
+        if not MU.is_dir():
+            self.skipTest(f'no Mu-Silicium checkout at {MU} (set ONYX_UEFI); live-tree checks not applicable')
+        path = MU / self.SCOUT
+        if not path.is_file():
+            self.skipTest('the Mu checkout does not carry the scout')
+        return path.read_text()
+
+    def test_the_un_collapse_write_precedes_the_mdss_read(self):
+        body = self.live_scout()
+        gate = body.index('(CoreGdscr & ONYX_GDSC_POWER_ON) == 0')
+        write = body.index('MmioAnd32 (ONYX_CORE_GDSCR')
+        mdss = body.index('MmioRead32 (ONYX_MDSS_BASE)')
+        self.assertLess(gate, write, 'the write only happens after the OFF reading')
+        self.assertLess(write, mdss, 'MDSS is touched only after the un-collapse')
+
+    def test_the_poll_is_bounded(self):
+        body = '\n'.join(added_source(self.PATCH, self.SCOUT))
+        self.assertIn('ONYX_GDSC_POLLS      40', body)
+        self.assertIn('ONYX_GDSC_POLL_US    50', body)
+        self.assertNotIn('while (TRUE', body)
+        self.assertNotIn('CpuDeadLoop', body)
+
+    def test_the_rail_held_branch_stalls_and_returns_before_mdss(self):
+        body = self.live_scout()
+        held = body.index('GDSC held off by rail')
+        mdss = body.index('MmioRead32 (ONYX_MDSS_BASE)')
+        self.assertLess(held, mdss, 'the rail-held branch must sit before the MDSS read')
+        stall = body.rindex('Stall (8 * 1000 * 1000)', 0, body.index('return EFI_SUCCESS', held))
+        self.assertLess(stall, mdss, 'the rail-held branch stalls and returns before MDSS')
+
+    def test_the_write_is_a_single_register_bit_clear(self):
+        text = patch_text(self.PATCH)
+        c = text.split(f'diff --git a/{self.SCOUT}', 1)[1]
+        body = c.split('diff --git', 1)[0]
+        self.assertIn('MmioAnd32 (ONYX_CORE_GDSCR, (UINT32)~ONYX_GDSC_SW_COLLAPSE)', body)
+        self.assertEqual(body.count('MmioWrite32'), 0, 'no raw 32-bit writes outside the bit clear')
+        self.assertIn('ONYX_GDSC_SW_COLLAPSE BIT0', body)
+
+    def test_the_dump_and_stalls_survive_in_the_live_tree(self):
+        body = self.live_scout()
+        for offset in ('0x5000', '0x7000', '0x25000', '0x27000', '0x29000', '0x2B000', '0x2D000'):
+            self.assertIn(offset, body)
+        self.assertIn('Stall (20 * 1000 * 1000)', body)
+        self.assertIn('Stall (8 * 1000 * 1000)', body)
 
 
 class UefiSeriesTests(unittest.TestCase):
