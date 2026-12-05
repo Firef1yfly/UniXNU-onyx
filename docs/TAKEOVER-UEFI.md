@@ -1532,3 +1532,36 @@ pre-registered in `docs/bringup/loadcolour-20261205.json`.
 The rule from the first two rounds stands: a report at the end of a sequence can only say yes or
 no; a report before each step turns the sequence into a place. 0024 moves the first mark to the
 earliest point the loader can still be told apart from the module.
+
+## Round recorded 2026-12-05: 0024 ran, and 0025 makes the entry and the scan readable
+
+The 0024 load-colour image ran (ladder-20261205T115119Z.json, image `e8dc41e8`): no colour at all,
+away_s 60.05 against the 35.126/35.348/36.175 s control range, and the operator's cross-check puts
+the last visible panel line at GraphicsConsoleDxe. Four colour-report runs have now all ended the
+same way - no colour, +23.1 to +23.9 s over control. The +24 s says the module runs and its
+connects execute; no colour at all puts the stop between the connects completing and the first
+paint, which sits after the volume scan succeeds. The operator report "还是灰屏" is recorded as
+light blue throughout per the established panel state; a photograph would strengthen it.
+
+Patch `0025` separates the two remaining hypotheses in one boot. White is painted at the entry
+before anything else - its presence alone proves the module ran and GOP Blt works, and
+GraphicsConsoleDxe cleared this same screen through that protocol. Navy is painted after the
+connects. The volume scan becomes countable: 3 s per probed firmware volume, so away_s = 60 + 3*N
+names the volume whose probe is the stop, even if every paint fails.
+
+Built and bound: FD `853f0eb8`, image `c5ae3750` (out/onyx-diag-entrysteps.img). Readings
+pre-registered in `docs/bringup/entrypaint-20261205.json`.
+
+## Status of the colour channel
+
+| patch | image | result |
+| --- | --- | --- |
+| 0021 | 1270a1e5 | light blue; report at end of StartApplication never reached |
+| 0022 | d9edda37 | light blue; cyan before StartImage never appears |
+| 0023 | b741a927 | light blue; even the post-scan blue never appeared |
+| 0024 | e8dc41e8 | light blue; orange before LoadImage never appeared |
+| 0025 | c5ae3750 | built and bound, awaiting device |
+
+The rule stands: a report at the end of a sequence can only say yes or no; a report before each
+step turns the sequence into a place. 0025 moves the first mark to the module entry and makes the
+scan itself countable on the timeline.

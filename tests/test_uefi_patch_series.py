@@ -59,6 +59,7 @@ SERIES = [
     '0022-onyx-preboot-about-to-start.patch',
     '0023-onyx-preboot-per-step-colours.patch',
     '0024-onyx-preboot-loadimage-colours.patch',
+    '0025-onyx-preboot-entry-and-scan-steps.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -84,6 +85,7 @@ TARGETS = {
     '0022-onyx-preboot-about-to-start.patch': 'M',
     '0023-onyx-preboot-per-step-colours.patch': 'M',
     '0024-onyx-preboot-loadimage-colours.patch': 'M',
+    '0025-onyx-preboot-entry-and-scan-steps.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -685,6 +687,76 @@ class LoadRetryTests(unittest.TestCase):
         body = '\n'.join(self.hunk())
         self.assertNotIn('CpuDeadLoop', body)
         self.assertIn('return Status;', body)
+
+
+class EntryScanStepTests(unittest.TestCase):
+    """0025: the entry paints first, and the volume scan becomes countable.
+
+    Four colour-report runs (0021, 0022, 0023, 0024) all ended with no colour
+    at all while costing about 24 s over control, and the panel log ends at
+    GraphicsConsoleDxe. The +24 s says the module runs and its connects
+    execute; no colour at all puts the stop between the connects completing
+    and the first paint (which sits after the scan succeeds). White proves the
+    module ran and the paint channel works; navy proves the connects
+    completed; the 3 s stall per probed volume makes the scan readable on the
+    timeline even if every paint fails.
+    """
+
+    PATCH = '0025-onyx-preboot-entry-and-scan-steps.patch'
+    DRIVER = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c'
+
+    def body(self):
+        return '\n'.join(added_source(self.PATCH, self.DRIVER))
+
+    def hunk(self):
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{self.DRIVER}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch the driver')
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        return '\n'.join(line for line in lines
+                         if line[:1] in (' ', '+', '-') and not line.startswith(('---', '+++')))
+
+    def test_the_entry_paints_before_any_connect_or_scan(self):
+        hunk = self.hunk()
+        entry_paint = hunk.index('ReportByColour (ONYX_REPORT_ENTRY);')
+        connects = hunk.index('ConnectBlockDevices ();')
+        self.assertLess(entry_paint, connects,
+                        'the white entry paint must precede the connects: it is the mark '
+                        'that says the module ran and the paint channel works')
+
+    def test_the_connected_paint_follows_both_connects(self):
+        hunk = self.hunk()
+        connects = hunk.index('ConnectBlockDevices ();')
+        console = hunk.index('ConnectConsoleInput ();')
+        navy = hunk.index('ReportByColour (ONYX_REPORT_CONNECTED);')
+        start = hunk.index('StartApplication ((CONST EFI_GUID *)PcdGetPtr')
+        self.assertLess(connects, console)
+        self.assertLess(console, navy, 'navy belongs after both connects complete')
+        self.assertLess(navy, start, 'the scan starts only after the connected paint')
+
+    def test_each_probed_volume_costs_three_seconds(self):
+        body = self.body()
+        self.assertIn('gBS->Stall (3 * 1000 * 1000);', body)
+        # the stall sits inside the probe loop, after the ReadFile call it measures
+        hunk = self.hunk()
+        read = hunk.index('Fv->ReadFile (Fv, File, NULL, &Size,')
+        stall = hunk.index('gBS->Stall (3 * 1000 * 1000);')
+        self.assertLess(read, stall,
+                        'the stall must follow the probe it counts: a hang inside '
+                        'ReadFile then stops the clock at that volume')
+
+    def test_no_new_waiting_outside_the_counted_stall(self):
+        # The stall is the one deliberate wait, and it is per-probe on purpose;
+        # nothing else may add unaccounted time to the timeline reading.
+        body = self.body()
+        self.assertEqual(body.count('Stall ('), 1, body)
+        for forbidden in ('CpuDeadLoop', 'SetTimer', 'MicroSecondDelay'):
+            self.assertNotIn(forbidden, body)
+
+    def test_each_new_colour_is_painted_once(self):
+        body = self.body()
+        for name in ('ONYX_REPORT_ENTRY', 'ONYX_REPORT_CONNECTED'):
+            self.assertEqual(body.count(f'ReportByColour ({name});'), 1, name)
 
 
 class UefiSeriesTests(unittest.TestCase):

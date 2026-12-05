@@ -1,0 +1,86 @@
+# onyx port 0025: paint at the entry, and make the volume scan countable
+#
+# Scope: OnyxPreBootDxe.c, two colour constants, one paint in the entry point,
+#   one paint between the connects and the scan, and a 3 s stall per probed
+#   firmware volume inside FindApplicationVolume.
+# Why: the 0024 load-colour image ran on hardware (ladder-20261205T115119Z,
+#   image e8dc41e8): no colour at all, away_s 60.05 against the
+#   35.126..36.175 s control range, panel log ending at GraphicsConsoleDxe -
+#   the same shape as 0021, 0022 and 0023. The +24 s overhead in all four runs
+#   says the module runs and its connects execute; the absence of even the
+#   first paint (blue, which sits after the volume scan succeeds) puts the
+#   stop between the connects completing and the scan succeeding. Two
+#   hypotheses remain and this patch separates them in one boot: the scan
+#   hangs or fails inside FindApplicationVolume, or the paint channel itself
+#   is dead. White is painted at the entry before anything else, so its
+#   presence alone proves the module ran and GOP Blt works - GraphicsConsoleDxe
+#   cleared this same screen through that protocol. Navy is painted after the
+#   connects. The stall makes the scan countable even if every paint fails:
+#   away_s grows 3 s per probe that completed, so a hang inside one volume's
+#   ReadFile stops the clock at that volume.
+# Effect on the artefact: the module paints one extra screen and stalls 3 s
+#   per probed volume; the volume keeps its module count and its
+#   ONYX-PREBOOT markers. The stall is diagnostic and a later patch retracts
+#   it once the stop is named.
+# Limits: a colour or a step says where the sequence stopped, never why; if
+#   the paint channel is dead the white and navy are absent but the stall
+#   steps still decode, and if the module never ran neither channel reports.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index 8781187..6d906f0 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -72,6 +72,8 @@
+ #define ONYX_REPORT_LOAD_DIRECT    0x80, 0x00, 0x80  // purple: LoadImage(FALSE) called
+ #define ONYX_REPORT_VOLUME_FOUND   0x00, 0x00, 0xFF  // blue:   the volume carrying the file exists
+ #define ONYX_REPORT_SECTION_READ   0x80, 0x80, 0x80  // grey:   the PE32 section is in memory
++#define ONYX_REPORT_ENTRY          0xFF, 0xFF, 0xFF  // white:  the module entry ran and the paint channel works
++#define ONYX_REPORT_CONNECTED      0x00, 0x00, 0x80  // navy:   both connects completed, the scan is next
+ 
+ STATIC BOOLEAN  mAttempted;
+ 
+@@ -119,6 +121,14 @@ FindApplicationVolume (
+     if (!EFI_ERROR (Fv->ReadFile (Fv, File, NULL, &Size, &Type, &Attributes, &AuthStatus))) {
+       Volume = Handles[Index];
+     }
++
++    //
++    // Three seconds per probed volume: the away-from-fastboot time grows one
++    // step per probe that COMPLETED, so a hang inside one volume's ReadFile
++    // stops the clock at that volume - a reading the panel colours cannot give
++    // when the stop is inside the very call they would follow.
++    //
++    gBS->Stall (3 * 1000 * 1000);
+   }
+ 
+   FreePool (Handles);
+@@ -381,6 +391,15 @@ OnyxPreBootEntry (
+ 
+   mAttempted = TRUE;
+ 
++  //
++  // White is the earliest mark this module can make: it is painted before any
++  // connect or scan, so its presence alone says the module ran and the paint
++  // channel itself works - the fact every later colour silently depends on.
++  // GraphicsConsoleDxe cleared this screen through the same protocol, so a
++  // missing white while the clear happened is the paint channel's own verdict.
++  //
++  ReportByColour (ONYX_REPORT_ENTRY);
++
+   //
+   // The menu draws with GOP directly (UniXNULib/Ui.c: HandleProtocol on
+   // ConsoleOutHandle, then LocateProtocol) and falls back to a text UI only when
+@@ -406,6 +425,14 @@ OnyxPreBootEntry (
+ 
+   ConnectBlockDevices ();
+   ConnectConsoleInput ();
++
++  //
++  // Navy: both connects completed. The ~24 s the connects cost is the part of
++  // the timeline the control range already explains, so everything the scan
++  // adds from here is new time and each probed volume is one 3 s step of it.
++  //
++  ReportByColour (ONYX_REPORT_CONNECTED);
++
+   Status = StartApplication ((CONST EFI_GUID *)PcdGetPtr (PcdUniXNUApplicationFile));
+ 
+   //

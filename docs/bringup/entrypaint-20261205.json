@@ -1,0 +1,45 @@
+{
+  "record_kind": "pre_registration",
+  "schema_version": 1,
+  "created_utc": "2026-12-05T12:02:00Z",
+  "title": "Entry paint and countable volume scan (patch 0025)",
+  "question": "Does OnyxPreBootDxe run and does the paint channel work, and if the stop is inside FindApplicationVolume, which volume is it stuck in?",
+  "why": [
+    "Four colour-report runs (0021, 0022, 0023, 0024) all ended with no colour at all while costing +23.1 to +23.9 s over the 35.126..36.175 s control range, and the panel log ends at GraphicsConsoleDxe.",
+    "The +24 s says the module runs and its connects execute; no colour at all puts the stop between the connects completing and the first paint, which sits after the volume scan succeeds.",
+    "Two hypotheses remain: the scan hangs or fails inside FindApplicationVolume, or the paint channel itself is dead. White at the entry proves the module ran and GOP Blt works - GraphicsConsoleDxe cleared this same screen through that protocol. The 3 s stall per probed volume makes the scan countable on the timeline even if every paint fails."
+  ],
+  "colour_map": {
+    "white (ONYX_REPORT_ENTRY)": "the module entry ran and the paint channel works - painted before any connect or scan",
+    "navy (ONYX_REPORT_CONNECTED)": "both connects completed; the scan is starting - the ~24 s connect cost is behind, everything after is new time",
+    "blue (ONYX_REPORT_VOLUME_FOUND)": "the scan found the volume carrying the application file",
+    "grey (ONYX_REPORT_SECTION_READ)": "the PE32 section is in memory",
+    "orange / purple / cyan / green / magenta / yellow": "as in 0024: each LoadImage attempt and each StartImage outcome"
+  },
+  "timeline_rule": {
+    "baseline": "away_s ~60 s as in every colour-report run (35.126..36.175 control + ~24 s connects)",
+    "stall_step": "3 s per firmware-volume probe that COMPLETED: away_s = 60 + 3*N, N = probes finished before the stop",
+    "resolution": "sampling resolution ~1.1 s, so a 3 s step is readable"
+  },
+  "artefacts": {
+    "fd": {"sha256": "853f0eb861ead6c7ae10d1ce29edc1f46ba72717f4b569381bfe4be30c7e3ac0", "bytes": 3145728},
+    "image": {"sha256": "c5ae375094a9a8ceb488722a3e9cd5fe3d8962d19454a7e54cd99bca6b2288af", "bytes": 20779008, "path": "out/onyx-diag-entrysteps.img", "text_offset": "0x0"}
+  },
+  "series": {
+    "patches": 20,
+    "added_by": "0025-onyx-preboot-entry-and-scan-steps.patch"
+  },
+  "readings": [
+    "no white, away_s within control (~36 s): the module never dispatched - the +24 s overhead of the four earlier runs would then need a new owner and four run interpretations get revisited",
+    "no white, away_s ~60: the module ran its connects but the paint channel is dead - every earlier 'no colour' reading is re-interpreted, and the 3 s steps still decode the scan",
+    "white, no navy, away_s ~60: the module ran, paint works, and the stop is inside the connects - never seen before",
+    "white, navy, away_s = 60 + 3*N: the scan is the stop; N names how many volumes were probed clean before it, and the Nth+1 volume's ReadFile is the hanging call",
+    "white, navy, blue: the scan succeeded - everything downstream reads per the 0024 table",
+    "white, navy, blue, grey, orange...: the hand-off proceeds; read per 0024"
+  ],
+  "does_not_prove": [
+    "why a probe hangs or a paint fails - the reading names the place, never the reason",
+    "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}
