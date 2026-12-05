@@ -1727,3 +1727,27 @@ the endpoint short hashes recorded by check-firmware-inputs.
 | 0021-0028 | 1270a1e5..d1983dba | light blue; nothing visible; timeline carries the readings |
 | 0029 | 5a71e09d | neither declared display region is scanned |
 | 0030 | 4762d9d6 | built and bound, awaiting device - the scout photographs the scan address |
+
+## Round recorded 2026-12-05: the scout named the wrong base - by hanging on it
+
+The 0030 display-scout image ran (ladder-20261205T150353Z.json, image `4762d9d6`): the operator
+saw the panel go **grey, then BLACK, then a reset** at ~22 s of firmware time - away_s 56.955,
+firmware survival only ~21.9 s (the connects at 24.9 s never even ran: the scout sits before them
+in the dispatch). Reading MDSS 0x0AE00000 faulted on an unmapped bus - **the SM8-family base is
+wrong for SM8735** - and the fault happened while the boot watchdog was still armed, which also
+explains why this run reset into Android while the 0028/0029 hangs (inside UniXNU, watchdog
+disabled by `SetWatchdogTimer(0)`) never returned. The black screen is a new panel state: display
+power lost after the abort.
+
+The scout approach itself stays valid - only the base was wrong, and guessing it from sibling
+platforms was the mistake. The real base comes from the device itself: with the phone in Android,
+`/proc/device-tree/soc/mdss@*/reg` names the true display-controller base. 0031 corrects
+MemoryMapLib.c and the scout with that value, and the SSPP dump then names the scanout buffer.
+
+## Status of the colour channel
+
+| patch | image | result |
+| --- | --- | --- |
+| 0021-0028 | 1270a1e5..d1983dba | light blue; nothing visible; timeline carries the readings |
+| 0029 | 5a71e09d | neither declared display region is scanned |
+| 0030 | 4762d9d6 | grey → black → reset at ~22 s: 0x0AE00000 faults on SM8735 |

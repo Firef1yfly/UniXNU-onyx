@@ -1,0 +1,3967 @@
+{
+  "boot_command": {
+    "argv": "fastboot -s 5d7b86fd boot /home/firefly/\u6587\u6863/onyx-porting/out/onyx-diag-displayscout.img",
+    "exit_code": 0,
+    "started_utc": "2026-12-05T15:01:13.032222Z",
+    "stderr": "< waiting for 5d7b86fd>\nSending 'boot.img' (20292 KB)                      OKAY [  0.502s]\nBooting                                            OKAY [  0.159s]\nFinished. Total time: 0.680s\n",
+    "stdout": "",
+    "timed_out": false
+  },
+  "bootloader": {
+    "command": {
+      "argv": "fastboot -s 5d7b86fd reboot-bootloader",
+      "exit_code": 0,
+      "stderr": "< waiting for 5d7b86fd>\nRebooting into bootloader                          OKAY [  0.000s]\nFinished. Total time: 0.251s\n",
+      "stdout": "",
+      "timed_out": false
+    },
+    "fresh": true,
+    "performed": true,
+    "requested": true,
+    "serial": "5d7b86fd",
+    "succeeded": true
+  },
+  "confirmation": {
+    "actual_sha256": "4762d9d60a06e6cd5e7b287f7d56e86fc6d10c3ba9e372a34b20cea96049c6ab",
+    "confirmed_sha256": "4762d9d60a06e6cd5e7b287f7d56e86fc6d10c3ba9e372a34b20cea96049c6ab",
+    "matches": true
+  },
+  "control_comparison": {
+    "control_away_s": [
+      35.126,
+      35.348,
+      36.175
+    ],
+    "control_count": 3,
+    "delta_s": 20.78,
+    "image_away_s": 56.955,
+    "summary": "the boot run stayed off fastboot 20.78s longer than the slowest control (36.175s), beyond the 5.0s tolerance",
+    "tolerance_s": 5.0,
+    "usable_control_count": 3,
+    "verdict": "slower_than_control"
+  },
+  "controls": [
+    {
+      "path": "/home/firefly/UniXNU-onyx/docs/bringup/control-20261129T032838Z.json",
+      "sha256": "beb3ea2798b18cbc7c20084f78cbe814034a3c20e00540ddba44c30ab31a13c5",
+      "timing": {
+        "android_s": 44.187,
+        "away_s": 35.126,
+        "left_fastboot_s": 9.061,
+        "phase": "post_reboot",
+        "resolution_s": 1.134,
+        "samples": 134
+      },
+      "verdict": "plain_reboot_control"
+    },
+    {
+      "path": "/home/firefly/UniXNU-onyx/docs/bringup/control-20261129T035806Z.json",
+      "sha256": "bb73c30c42942cc36928c51afa915a7063a992f89bc4d4f9534bfdae727816e5",
+      "timing": {
+        "android_s": 44.424,
+        "away_s": 35.348,
+        "left_fastboot_s": 9.076,
+        "phase": "post_reboot",
+        "resolution_s": 1.135,
+        "samples": 134
+      },
+      "verdict": "plain_reboot_control"
+    },
+    {
+      "path": "/home/firefly/UniXNU-onyx/docs/bringup/control-20261129T040110Z.json",
+      "sha256": "9d00ff9c44e5581d401a0618af683c6c0a3eddc604c225c57eb26a48dd20e551",
+      "timing": {
+        "android_s": 46.397,
+        "away_s": 36.175,
+        "left_fastboot_s": 10.222,
+        "phase": "post_reboot",
+        "resolution_s": 1.132,
+        "samples": 134
+      },
+      "verdict": "plain_reboot_control"
+    }
+  ],
+  "evidence_class": "on-device observation captured by scripts/device-ladder.py; the module's own unit tests are mocked host-side evidence and say nothing about the phone",
+  "generated_at": "2026-12-05T15:03:53.581914Z",
+  "host": {
+    "argv": [
+      "scripts/device-ladder.py",
+      "boot",
+      "--image",
+      "/home/firefly/\u6587\u6863/onyx-porting/out/onyx-diag-displayscout.img",
+      "--confirm-sha256",
+      "4762d9d60a06e6cd5e7b287f7d56e86fc6d10c3ba9e372a34b20cea96049c6ab",
+      "--serial",
+      "5d7b86fd",
+      "--cold-restart",
+      "--observe-seconds",
+      "160",
+      "--control",
+      "docs/bringup/control-20261129T032838Z.json",
+      "--control",
+      "docs/bringup/control-20261129T035806Z.json",
+      "--control",
+      "docs/bringup/control-20261129T040110Z.json"
+    ],
+    "device_repo": "/home/firefly/UniXNU-onyx",
+    "options": {
+      "boot_timeout": 180.0,
+      "cold_restart": true,
+      "cold_restart_timeout": 60.0,
+      "min_absence_seconds": 10.0,
+      "observe_seconds": 160.0,
+      "poll_interval": 1.0
+    },
+    "platform": "Linux-7.3.0-11-generic-x86_64-with-glibc2.44",
+    "python": "3.14.8"
+  },
+  "image": {
+    "bytes": 20779008,
+    "header": {
+      "arm64_magic": "ARMd",
+      "boot_magic": "ANDROID!",
+      "code0": "0x10000801",
+      "code1": "0x1400000f",
+      "flags": 0,
+      "header_alignment": 4096,
+      "header_size": 1584,
+      "header_version": 4,
+      "image_size": 3145984,
+      "image_size_hex": "0x300100",
+      "kernel_field_offset": 4096,
+      "kernel_field_offset_hex": "0x1000",
+      "kernel_size": 3993161,
+      "ramdisk_size": 16777216,
+      "text_offset": 0,
+      "text_offset_hex": "0x0",
+      "text_offset_position": "0x1008"
+    },
+    "path": "/home/firefly/\u6587\u6863/onyx-porting/out/onyx-diag-displayscout.img",
+    "sha256": "4762d9d60a06e6cd5e7b287f7d56e86fc6d10c3ba9e372a34b20cea96049c6ab"
+  },
+  "post_device_state": {
+    "fastboot_devices": [],
+    "usb": {
+      "android_class": [
+        "18d1:4e11"
+      ],
+      "available": true,
+      "devices": [
+        "046d:c53f",
+        "18d1:4e11",
+        "1d6b:0002",
+        "1d6b:0003",
+        "258a:002a",
+        "8087:8000",
+        "8087:8008"
+      ],
+      "fastboot_class": [],
+      "root": "/sys/bus/usb/devices"
+    },
+    "utc": "2026-12-05T15:03:53.581724Z"
+  },
+  "pre_device_state": {
+    "fastboot_devices": [
+      {
+        "serial": "5d7b86fd",
+        "state": "fastboot"
+      }
+    ],
+    "fastboot_exit_code": 0,
+    "fastboot_raw": "5d7b86fd\t fastboot",
+    "usb": {
+      "android_class": [],
+      "available": true,
+      "devices": [
+        "046d:c53f",
+        "18d1:d00d",
+        "1d6b:0002",
+        "1d6b:0003",
+        "258a:002a",
+        "8087:8000",
+        "8087:8008"
+      ],
+      "fastboot_class": [
+        "18d1:d00d"
+      ],
+      "root": "/sys/bus/usb/devices"
+    },
+    "utc": "2026-12-05T15:01:02.801811Z"
+  },
+  "record_kind": "on_device_attempt",
+  "safety": {
+    "adb_subcommands": [
+      "devices"
+    ],
+    "device_command_templates": [
+      "fastboot devices",
+      "fastboot -s <serial> devices",
+      "fastboot -s <serial> getvar <getvar-name>",
+      "fastboot -s <serial> reboot-bootloader",
+      "fastboot -s <serial> reboot",
+      "fastboot -s <serial> boot <image>",
+      "adb devices",
+      "adb -s <serial> devices"
+    ],
+    "device_commands_run": [
+      "fastboot devices",
+      "fastboot -s 5d7b86fd reboot-bootloader",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd boot /home/firefly/\u6587\u6863/onyx-porting/out/onyx-diag-displayscout.img",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices",
+      "fastboot -s 5d7b86fd devices"
+    ],
+    "fastboot_subcommands": [
+      "devices",
+      "getvar",
+      "reboot-bootloader",
+      "reboot",
+      "boot"
+    ],
+    "forbidden_argument_substrings": [
+      "flash",
+      "erase",
+      "oem",
+      "format",
+      "write",
+      "wipe",
+      "set_active",
+      "set-active",
+      "sideload",
+      "update",
+      "partition"
+    ],
+    "getvar_names": [
+      "product",
+      "current-slot",
+      "unlocked",
+      "slot-unlocked",
+      "version-bootloader",
+      "version-baseband"
+    ],
+    "partition_writes_possible": false,
+    "single_process_choke_point": "run_device_command"
+  },
+  "schema_version": 1,
+  "timeline": [
+    {
+      "elapsed_s": 1.687,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "cold_restart",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:04.351630Z"
+    },
+    {
+      "elapsed_s": 2.811,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "cold_restart",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:05.476031Z"
+    },
+    {
+      "elapsed_s": 3.949,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "cold_restart",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:06.613965Z"
+    },
+    {
+      "elapsed_s": 5.087,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "cold_restart",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:07.751504Z"
+    },
+    {
+      "elapsed_s": 6.211,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "cold_restart",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:08.876215Z"
+    },
+    {
+      "elapsed_s": 7.348,
+      "fastboot_exit_code": 0,
+      "fastboot_present": true,
+      "fastboot_serials": [
+        "5d7b86fd"
+      ],
+      "phase": "cold_restart",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:d00d",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [
+          "18d1:d00d"
+        ],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:10.012978Z"
+    },
+    {
+      "elapsed_s": 10.508,
+      "fastboot_exit_code": 0,
+      "fastboot_present": true,
+      "fastboot_serials": [
+        "5d7b86fd"
+      ],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:d00d",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [
+          "18d1:d00d"
+        ],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:13.172550Z"
+    },
+    {
+      "elapsed_s": 11.648,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:14.312240Z"
+    },
+    {
+      "elapsed_s": 12.764,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:15.428769Z"
+    },
+    {
+      "elapsed_s": 13.888,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:16.552760Z"
+    },
+    {
+      "elapsed_s": 15.027,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:17.692077Z"
+    },
+    {
+      "elapsed_s": 16.152,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:18.816359Z"
+    },
+    {
+      "elapsed_s": 17.292,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:19.956717Z"
+    },
+    {
+      "elapsed_s": 18.431,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:21.095500Z"
+    },
+    {
+      "elapsed_s": 19.557,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:22.221688Z"
+    },
+    {
+      "elapsed_s": 20.695,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:23.359540Z"
+    },
+    {
+      "elapsed_s": 21.833,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:24.497347Z"
+    },
+    {
+      "elapsed_s": 22.971,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:25.635317Z"
+    },
+    {
+      "elapsed_s": 24.112,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:26.776407Z"
+    },
+    {
+      "elapsed_s": 25.249,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:27.913699Z"
+    },
+    {
+      "elapsed_s": 26.388,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:29.052980Z"
+    },
+    {
+      "elapsed_s": 27.515,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:30.179410Z"
+    },
+    {
+      "elapsed_s": 28.654,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:31.318340Z"
+    },
+    {
+      "elapsed_s": 29.794,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:32.458494Z"
+    },
+    {
+      "elapsed_s": 30.932,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:33.596311Z"
+    },
+    {
+      "elapsed_s": 32.069,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:34.734173Z"
+    },
+    {
+      "elapsed_s": 33.208,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:35.872360Z"
+    },
+    {
+      "elapsed_s": 34.353,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:37.017771Z"
+    },
+    {
+      "elapsed_s": 35.518,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:38.182631Z"
+    },
+    {
+      "elapsed_s": 36.696,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:39.360523Z"
+    },
+    {
+      "elapsed_s": 37.842,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:40.507097Z"
+    },
+    {
+      "elapsed_s": 38.988,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:41.652873Z"
+    },
+    {
+      "elapsed_s": 40.149,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:42.814213Z"
+    },
+    {
+      "elapsed_s": 41.317,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:43.981367Z"
+    },
+    {
+      "elapsed_s": 42.464,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:45.129212Z"
+    },
+    {
+      "elapsed_s": 43.64,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:46.305006Z"
+    },
+    {
+      "elapsed_s": 44.788,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:47.452608Z"
+    },
+    {
+      "elapsed_s": 45.893,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:48.557367Z"
+    },
+    {
+      "elapsed_s": 47.03,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:49.694689Z"
+    },
+    {
+      "elapsed_s": 48.169,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:50.833859Z"
+    },
+    {
+      "elapsed_s": 49.309,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:51.974127Z"
+    },
+    {
+      "elapsed_s": 50.447,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:53.111423Z"
+    },
+    {
+      "elapsed_s": 51.585,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:54.249333Z"
+    },
+    {
+      "elapsed_s": 52.723,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:55.387582Z"
+    },
+    {
+      "elapsed_s": 53.86,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:56.525169Z"
+    },
+    {
+      "elapsed_s": 54.999,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:57.663479Z"
+    },
+    {
+      "elapsed_s": 56.123,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:58.788029Z"
+    },
+    {
+      "elapsed_s": 57.263,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:01:59.928088Z"
+    },
+    {
+      "elapsed_s": 58.392,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:01.056435Z"
+    },
+    {
+      "elapsed_s": 59.533,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:02.197282Z"
+    },
+    {
+      "elapsed_s": 60.659,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:03.324179Z"
+    },
+    {
+      "elapsed_s": 61.797,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:04.461292Z"
+    },
+    {
+      "elapsed_s": 62.935,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:05.599678Z"
+    },
+    {
+      "elapsed_s": 64.063,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:06.727275Z"
+    },
+    {
+      "elapsed_s": 65.187,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:07.851467Z"
+    },
+    {
+      "elapsed_s": 66.325,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:08.990155Z"
+    },
+    {
+      "elapsed_s": 67.464,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:10.128596Z"
+    },
+    {
+      "elapsed_s": 68.603,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:11.267770Z"
+    },
+    {
+      "elapsed_s": 69.741,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:12.406028Z"
+    },
+    {
+      "elapsed_s": 70.867,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:13.531852Z"
+    },
+    {
+      "elapsed_s": 72.007,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:14.671471Z"
+    },
+    {
+      "elapsed_s": 73.146,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:15.810311Z"
+    },
+    {
+      "elapsed_s": 74.283,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:16.947606Z"
+    },
+    {
+      "elapsed_s": 75.42,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:18.085029Z"
+    },
+    {
+      "elapsed_s": 76.558,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:19.222357Z"
+    },
+    {
+      "elapsed_s": 77.696,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:20.360643Z"
+    },
+    {
+      "elapsed_s": 78.834,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:21.498334Z"
+    },
+    {
+      "elapsed_s": 80.036,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:22.700655Z"
+    },
+    {
+      "elapsed_s": 81.142,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:23.806473Z"
+    },
+    {
+      "elapsed_s": 82.281,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:24.945260Z"
+    },
+    {
+      "elapsed_s": 83.407,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:26.071750Z"
+    },
+    {
+      "elapsed_s": 84.535,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:27.199330Z"
+    },
+    {
+      "elapsed_s": 85.672,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:28.336633Z"
+    },
+    {
+      "elapsed_s": 86.798,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:29.462668Z"
+    },
+    {
+      "elapsed_s": 87.937,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:30.602146Z"
+    },
+    {
+      "elapsed_s": 89.065,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:31.729391Z"
+    },
+    {
+      "elapsed_s": 90.206,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:32.871160Z"
+    },
+    {
+      "elapsed_s": 91.331,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:33.995875Z"
+    },
+    {
+      "elapsed_s": 92.473,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:35.138082Z"
+    },
+    {
+      "elapsed_s": 93.6,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:36.265068Z"
+    },
+    {
+      "elapsed_s": 94.741,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:37.405353Z"
+    },
+    {
+      "elapsed_s": 95.88,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:38.544459Z"
+    },
+    {
+      "elapsed_s": 97.018,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:39.682904Z"
+    },
+    {
+      "elapsed_s": 98.146,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:40.810468Z"
+    },
+    {
+      "elapsed_s": 99.284,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:41.948833Z"
+    },
+    {
+      "elapsed_s": 100.411,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:43.076040Z"
+    },
+    {
+      "elapsed_s": 101.549,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:44.213340Z"
+    },
+    {
+      "elapsed_s": 102.689,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:45.353916Z"
+    },
+    {
+      "elapsed_s": 103.833,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:46.497691Z"
+    },
+    {
+      "elapsed_s": 104.906,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:47.571231Z"
+    },
+    {
+      "elapsed_s": 106.045,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:48.709902Z"
+    },
+    {
+      "elapsed_s": 107.172,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:49.836318Z"
+    },
+    {
+      "elapsed_s": 108.39,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:51.054977Z"
+    },
+    {
+      "elapsed_s": 109.492,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:52.156995Z"
+    },
+    {
+      "elapsed_s": 110.62,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:53.285225Z"
+    },
+    {
+      "elapsed_s": 111.763,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:54.427974Z"
+    },
+    {
+      "elapsed_s": 112.892,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:55.556435Z"
+    },
+    {
+      "elapsed_s": 114.094,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:56.758937Z"
+    },
+    {
+      "elapsed_s": 115.273,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:57.937994Z"
+    },
+    {
+      "elapsed_s": 116.421,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:02:59.086034Z"
+    },
+    {
+      "elapsed_s": 117.525,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:00.190069Z"
+    },
+    {
+      "elapsed_s": 118.663,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:01.327863Z"
+    },
+    {
+      "elapsed_s": 119.802,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:02.466747Z"
+    },
+    {
+      "elapsed_s": 120.942,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:03.607049Z"
+    },
+    {
+      "elapsed_s": 122.071,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:04.735324Z"
+    },
+    {
+      "elapsed_s": 123.211,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:05.875246Z"
+    },
+    {
+      "elapsed_s": 124.35,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:07.014285Z"
+    },
+    {
+      "elapsed_s": 125.491,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:08.155756Z"
+    },
+    {
+      "elapsed_s": 126.632,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:09.296450Z"
+    },
+    {
+      "elapsed_s": 127.771,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:10.435652Z"
+    },
+    {
+      "elapsed_s": 128.913,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:11.577258Z"
+    },
+    {
+      "elapsed_s": 130.043,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:12.708057Z"
+    },
+    {
+      "elapsed_s": 131.184,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:13.848373Z"
+    },
+    {
+      "elapsed_s": 132.324,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:14.988510Z"
+    },
+    {
+      "elapsed_s": 133.463,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:16.127533Z"
+    },
+    {
+      "elapsed_s": 134.59,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:17.254274Z"
+    },
+    {
+      "elapsed_s": 135.729,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:18.394092Z"
+    },
+    {
+      "elapsed_s": 136.843,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:19.507353Z"
+    },
+    {
+      "elapsed_s": 137.984,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:20.649062Z"
+    },
+    {
+      "elapsed_s": 139.123,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:21.787361Z"
+    },
+    {
+      "elapsed_s": 140.262,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:22.926494Z"
+    },
+    {
+      "elapsed_s": 141.4,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:24.064622Z"
+    },
+    {
+      "elapsed_s": 142.54,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:25.204737Z"
+    },
+    {
+      "elapsed_s": 143.666,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:26.330690Z"
+    },
+    {
+      "elapsed_s": 144.801,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:27.465738Z"
+    },
+    {
+      "elapsed_s": 145.901,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:28.565643Z"
+    },
+    {
+      "elapsed_s": 147.1,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:29.764244Z"
+    },
+    {
+      "elapsed_s": 148.277,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:30.941251Z"
+    },
+    {
+      "elapsed_s": 149.381,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:32.045312Z"
+    },
+    {
+      "elapsed_s": 150.513,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:33.177334Z"
+    },
+    {
+      "elapsed_s": 151.708,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:34.372559Z"
+    },
+    {
+      "elapsed_s": 152.802,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:35.466447Z"
+    },
+    {
+      "elapsed_s": 153.944,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:36.607191Z"
+    },
+    {
+      "elapsed_s": 155.086,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:37.750649Z"
+    },
+    {
+      "elapsed_s": 156.228,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:38.892483Z"
+    },
+    {
+      "elapsed_s": 157.339,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:40.003739Z"
+    },
+    {
+      "elapsed_s": 158.478,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:41.142818Z"
+    },
+    {
+      "elapsed_s": 159.596,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:42.261144Z"
+    },
+    {
+      "elapsed_s": 160.725,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:43.389970Z"
+    },
+    {
+      "elapsed_s": 161.855,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:44.519794Z"
+    },
+    {
+      "elapsed_s": 162.982,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:45.646364Z"
+    },
+    {
+      "elapsed_s": 164.13,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:46.794232Z"
+    },
+    {
+      "elapsed_s": 165.21,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:47.874728Z"
+    },
+    {
+      "elapsed_s": 166.353,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:49.017295Z"
+    },
+    {
+      "elapsed_s": 167.497,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:50.161461Z"
+    },
+    {
+      "elapsed_s": 168.638,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:51.303122Z"
+    },
+    {
+      "elapsed_s": 169.78,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:52.444893Z"
+    },
+    {
+      "elapsed_s": 170.917,
+      "fastboot_exit_code": 0,
+      "fastboot_present": false,
+      "fastboot_serials": [],
+      "phase": "post_boot",
+      "usb": {
+        "android_class": [
+          "18d1:4e11"
+        ],
+        "available": true,
+        "devices": [
+          "046d:c53f",
+          "18d1:4e11",
+          "1d6b:0002",
+          "1d6b:0003",
+          "258a:002a",
+          "8087:8000",
+          "8087:8008"
+        ],
+        "fastboot_class": [],
+        "root": "/sys/bus/usb/devices"
+      },
+      "utc": "2026-12-05T15:03:53.581678Z"
+    }
+  ],
+  "timing": {
+    "android_s": 68.603,
+    "away_s": 56.955,
+    "left_fastboot_s": 11.648,
+    "phase": "post_boot",
+    "resolution_s": 1.138,
+    "samples": 142
+  },
+  "verdict": {
+    "acknowledged_booting_okay": true,
+    "anomalies": [],
+    "code": "disconnected_after_boot",
+    "does_not_prove": [
+      "which stage the firmware reached (SEC, DXE, BDS, menu); the dark panel is not a signal on this board",
+      "that the firmware is healthy: a hang and a crash look identical from the host, and the bootloader watchdog resets the board in both cases",
+      "that any payload or menu was reached"
+    ],
+    "ended_in": "android",
+    "evidence": [
+      "the device was absent from fastboot for the last 159.269s of the window (>= 10.0s required), starting at +11.648s",
+      "fastboot printed `Booting OKAY`"
+    ],
+    "min_absence_seconds": 10.0,
+    "observation_window_s": 170.917,
+    "positive": true,
+    "proves": [
+      "the bootloader stopped servicing its own fastboot loop after the download, so control left it: something in the image is holding, faulting or resetting the CPU",
+      "the transport works end to end for this exact image hash: download, header acceptance and the jump"
+    ],
+    "summary": "The download was acknowledged, the device then left USB and stayed away for the whole observation window."
+  },
+  "warnings": [
+    "the device ended in Android; a plain reboot also ends there, so this is not evidence that `fastboot boot` ran the image (docs/TAKEOVER-UEFI.md)",
+    "the boot run's timeline differs from the control by more than the tolerance, which says the firmware changed the timeline and nothing more: it does not say which stage ran, and a crash that costs seconds looks the same as progress"
+  ]
+}
