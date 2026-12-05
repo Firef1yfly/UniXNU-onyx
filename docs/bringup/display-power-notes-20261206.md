@@ -112,5 +112,31 @@ then the SSPP dump). Outcomes are stall-coded again:
 - write itself refused/faults: DISP_CC registers are write-protected in this
   state - deeper off than assumed.
 
+Bit definitions and the enable sequence were checked against the upstream
+Linux `drivers/clk/qcom/gdsc.c` (2026-12-06, raw.githubusercontent.com) so
+the candidate patch uses verified values, not remembered ones:
+
+- `PWR_ON_MASK = BIT(31)`, `SW_COLLAPSE_MASK = BIT(0)` - both as assumed;
+- `HW_CONTROL_MASK = BIT(1)`, `SW_OVERRIDE_MASK = BIT(2)`,
+  `CFG_GDSCR_OFFSET = 0x4` (POWER_UP_COMPLETE BIT(16) / POWER_DOWN_COMPLETE
+  BIT(15), used only by POLL_CFG_GDSCR domains - the stock DT gdsc nodes
+  carry no such flag);
+- the kernel enable sequence is: clear SW_COLLAPSE, poll PWR_ON with a
+  2000 us budget, `RETAIN_MEM` (BIT(14)) | `RETAIN_PERIPH` (BIT(13)) forced
+  on the domain's CXCs when the domain has PWRSTS_OFF, then `udelay(1)`;
+  it also raises an interconnect vote (`icc_set_bw`) and an optional
+  `rsupply` regulator first - neither exists in this checkout, which is
+  exactly the mmcx/parent-supply limit described above. The stock DT nodes
+  (`qcom,gdsc@af09000`, `@af0b000`) carry `parent-supply` - the kernel
+  resolves it to a regulator, we cannot, so a rail-held domain stays
+  unreachable.
+- the gdsc node clocks (`<0x3d 0x14>`) point into the disp_cc clock driver,
+  whose per-domain CXC offsets live in kernel source tables, not in the DT:
+  the RETAIN forced writes of the full kernel sequence are not available
+  offline. The minimal patch therefore does only the SW_COLLAPSE clear and
+  the status poll, and treats retained register content as likely (the
+  panel was still displaying when 0030 faulted, so the collapse - if real -
+  happened late and clean).
+
 If 0031 reads ON instead, skip straight to the repoint patch; no GDSC work
 is needed.
