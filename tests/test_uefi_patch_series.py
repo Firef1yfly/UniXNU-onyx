@@ -61,6 +61,7 @@ SERIES = [
     '0024-onyx-preboot-loadimage-colours.patch',
     '0025-onyx-preboot-entry-and-scan-steps.patch',
     '0026-onyx-preboot-paint-failure-codes.patch',
+    '0027-onyx-outcome-codes-and-readable-nodeboot.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -88,6 +89,7 @@ TARGETS = {
     '0024-onyx-preboot-loadimage-colours.patch': 'M',
     '0025-onyx-preboot-entry-and-scan-steps.patch': 'M',
     '0026-onyx-preboot-paint-failure-codes.patch': 'M',
+    '0027-onyx-outcome-codes-and-readable-nodeboot.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -837,6 +839,69 @@ class PaintFailureCodeTests(unittest.TestCase):
         blt_fail = hunk.index('gBS->Stall (7 * 1000 * 1000);')
         self.assertLess(mode_fail, blt_call, 'the Blt is called only after the mode refusal is handled')
         self.assertLess(blt_call, blt_fail, 'the 7 s code follows the Blt it reports')
+
+
+class OutcomeCodeTests(unittest.TestCase):
+    """0027: the outcome is length-coded, and the dead loop waits 30 s first.
+
+    0026's away time (87.23 s) decoded as module-ran-to-completion with every
+    paint successful yet nothing visible, and the DXE core shows BDS reaches
+    PlatformBootManagerUnableToBoot() followed by CpuDeadLoop() - the light
+    blue is the screen during that dead loop. So the outcome moves to the
+    timeline (stall length per outcome), and the hook stalls 30 s before the
+    loop, leaving the log's last page on screen to be photographed.
+    """
+
+    PATCH = '0027-onyx-outcome-codes-and-readable-nodeboot.patch'
+    DRIVER = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c'
+    BOOTMGR = 'Platforms/Xiaomi/onyxPkg/Library/DeviceBootManagerLib/DeviceBootManagerLib.c'
+
+    def body(self, path):
+        return '\n'.join(added_source(self.PATCH, path))
+
+    def hunk(self, path):
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{path}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch {path}')
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        return '\n'.join(line for line in lines
+                         if line[:1] in (' ', '+', '-') and not line.startswith(('---', '+++')))
+
+    def test_each_outcome_owns_its_own_stall_length(self):
+        # The outcome paints are context lines from 0021, so order is read from
+        # the hunk: each paint must be followed by its own coded stall.
+        hunk = self.hunk(self.DRIVER)
+        for token, code in (('ONYX_REPORT_STARTED_OK', '20 * 1000 * 1000'),
+                            ('ONYX_REPORT_IMAGE_MISSING', '26 * 1000 * 1000'),
+                            ('ONYX_REPORT_LOAD_FAILED', '32 * 1000 * 1000'),
+                            ('ONYX_REPORT_START_FAILED', '38 * 1000 * 1000')):
+            paint = hunk.index(f'ReportByColour ({token});')
+            stall = hunk.index(f'gBS->Stall ({code});')
+            self.assertLess(paint, stall, f'{token} must be followed by its own {code} stall')
+
+    def test_the_coded_stalls_are_the_only_ones_this_patch_adds(self):
+        # The four outcome codes replace 0026's flat window: no other stall
+        # enters the driver through this patch, so the timeline stays decodable.
+        added = [line for line in self.body(self.DRIVER).splitlines()
+                 if 'gBS->Stall' in line]
+        self.assertEqual(sorted(added), sorted([
+            '    gBS->Stall (20 * 1000 * 1000);',
+            '    gBS->Stall (26 * 1000 * 1000);',
+            '    gBS->Stall (32 * 1000 * 1000);',
+            '    gBS->Stall (38 * 1000 * 1000);',
+        ]), added)
+
+    def test_the_nodeboot_hook_stalls_before_the_dead_loop(self):
+        bootmgr_hunk = self.hunk(self.BOOTMGR)
+        stall = bootmgr_hunk.index('gBS->Stall (30 * 1000 * 1000);')
+        debug_line = bootmgr_hunk.index('BDS has no bootable option')
+        self.assertGreater(stall, debug_line,
+                           'the log line prints first, then the 30 s readable window opens')
+
+    def test_the_hook_keeps_its_debug_line(self):
+        # The DEBUG line itself is a context line from 0014; the hunk must
+        # still show it above the added stall.
+        self.assertIn('BDS has no bootable option', self.hunk(self.BOOTMGR))
 
 
 class UefiSeriesTests(unittest.TestCase):

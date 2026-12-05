@@ -1598,3 +1598,37 @@ pre-registered in `docs/bringup/paintcodes-20261205.json`.
 The rule stands: a report at the end of a sequence can only say yes or no; a report before each
 step turns the sequence into a place. When the place cannot be seen, the timeline is the channel
 that survives - every dead link now pays for itself in seconds the harness already measures.
+
+## Round recorded 2026-12-05: the grey screen named from source - the no-boot dead loop
+
+The 0026 paint-codes image ran (ladder-20261205T121901Z.json, image `bdfe606f`): away_s 87.23
+decodes as 60.05 baseline + 7 s (two cumulative scan probes) + 20 s (the outcome window) + 0 s
+paint codes - the module ran to completion and every paint reported success, yet no colour was
+ever visible. Corroborated from the DXE core: BdsEntry prints `[Bds] Unable to boot!` then calls
+PlatformBootManagerUnableToBoot() followed by **CpuDeadLoop()**. The light blue the operator sees
+is the screen state during that dead loop - reached because StartApplication returned and BDS
+found nothing bootable. The grey screen was never a display failure; it is the no-boot end state
+of a boot whose hand-off failed, and it has been hiding the log's last page in every run.
+
+Patch `0027`, with no new colour: the outcome stall is length-coded (20 s started-and-success,
+26 s nothing-found, 32 s load-refused, 38 s start-failed) so away-from-fastboot names the outcome;
+and DeviceBootManagerUnableToBoot stalls 30 s before the dead loop, during which the last page of
+the DEBUG log - BDS's own failure reasons and the pre-boot module's lines - is on screen and can
+be photographed. Also confirmed from source: Mu's GraphicsConsoleDxe skips its first clear
+(`mClearScreen = FALSE`, keep the PEI logo seamless), so the light blue was never a console clear.
+
+Built and bound: FD `04fd41f0`, image `ef3538a9` (out/onyx-diag-outcomecodes.img). Decode table
+pre-registered in `docs/bringup/outcomecodes-20261205.json`.
+
+## Status of the colour channel
+
+| patch | image | result |
+| --- | --- | --- |
+| 0021-0024 | 1270a1e5..e8dc41e8 | light blue; no colour ever visible |
+| 0025 | c5ae3750 | entry white absent while two scan probes completed - module runs, paints invisible |
+| 0026 | bdfe606f | 87.23 s: module completed, paints succeeded, still nothing visible |
+| 0027 | ef3538a9 | built and bound, awaiting device - outcome now rides the timeline |
+
+The rule stands, sharpened: when the panel hides the report, the timeline carries it. The grey
+screen is the dead loop, not a mystery display state - and its 30 s log window is the first
+readable evidence of why the hand-off never stuck.

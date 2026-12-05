@@ -1,0 +1,47 @@
+{
+  "record_kind": "pre_registration",
+  "schema_version": 1,
+  "created_utc": "2026-12-05T12:40:00Z",
+  "title": "Outcome-coded stalls and a 30 s readable log before the dead loop (patch 0027)",
+  "question": "Which outcome did StartApplication return - started-and-success, nothing-found, load-refused, or start-failed - and what does BDS's own log say before the no-boot dead loop?",
+  "why": [
+    "The 0026 paint-codes image ran (ladder-20261205T121901Z, image bdfe606f): away_s 87.23 decodes as 60.05 baseline + 7 s (two cumulative scan probes) + 20 s (outcome window) + 0 s paint codes - the module ran to completion and every paint reported success, yet the operator saw no colour at all.",
+    "Read from the DXE core: BdsEntry prints '[Bds] Unable to boot!' then calls PlatformBootManagerUnableToBoot() followed by CpuDeadLoop(). The light blue the operator sees is the screen state during that dead loop - reached only because StartApplication returned and BDS found nothing bootable.",
+    "So the grey screen is not a display failure at all: it is the no-boot end state of a boot whose hand-off failed. The log's last page - BDS's own failure reasons and the pre-boot module's lines - is on screen right before the dead loop, and the hook now stalls 30 s to make it photographable."
+  ],
+  "timeline_codes": {
+    "20 s": "StartApplication returned EFI_SUCCESS - the application started and came back",
+    "26 s": "EFI_NOT_FOUND - no volume carried the file, or no PE32 section",
+    "32 s": "EFI_LOAD_ERROR - both LoadImage attempts were refused",
+    "38 s": "any other Status - StartImage returned an error",
+    "30 s": "BDS reached DeviceBootManagerUnableToBoot (its own hook stall before the dead loop)",
+    "scan stall": "cumulative 3+Index seconds per completed firmware-volume probe (0026)",
+    "paint codes": "4/5/7 s per failed paint still active (0026)"
+  },
+  "decode_rule": {
+    "0026_baseline": "away_s 87.23 = 60.05 + 7 (2 probes) + 20 (outcome window) + 0 paint codes",
+    "0027_formula": "away_s = 60.05 + 7 (2 probes assumed) + outcome_stall + 30 (nodeboot hook, if BDS reaches it)",
+    "expected_outcomes": "117 s (success) / 123 s (not found) / 129 s (load error) / 135 s (start failed), each +30 s if BDS reaches UnableToBoot"
+  },
+  "artefacts": {
+    "fd": {"sha256": "04fd41f0f43490e51d103c6fd399acd2dcfb7bd9b593a5641ee6917b0aa4d3d7", "bytes": 3145728},
+    "image": {"sha256": "ef3538a9116098fb9797f9461c51c13c482de3628c85f275dc645ea7c17aafbf", "bytes": 20779008, "path": "out/onyx-diag-outcomecodes.img", "text_offset": "0x0"}
+  },
+  "series": {
+    "patches": 22,
+    "added_by": "0027-onyx-outcome-codes-and-readable-nodeboot.patch"
+  },
+  "readings": [
+    "away_s ~ 147 and a photographable log page for 30 s: started-and-success - the application ran and returned; the log page shows what it printed",
+    "away_s ~ 153 + 30 s log page: EFI_NOT_FOUND - the volume scan failed; the log page shows the scan's DEBUG lines",
+    "away_s ~ 159 + 30 s log page: EFI_LOAD_ERROR - both LoadImage attempts refused; the log page shows the loader's reasons",
+    "away_s ~ 165 + 30 s log page: start-failed - StartImage returned an error; the log page shows how far the application got",
+    "away_s ~ 117-135 without the 30 s tail: the module hung or never returned upstream - decode by which code is missing",
+    "the 30 s log page itself: BDS's last DEBUG lines name why no boot option was usable - photograph it"
+  ],
+  "does_not_prove": [
+    "the fix yet - this names the failing step and shows the log page; the fix comes after the reading",
+    "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}

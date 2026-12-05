@@ -1,0 +1,87 @@
+# onyx port 0027: outcome-coded stalls, and a 30 s readable log before the
+#   dead loop
+#
+# Scope: OnyxPreBootDxe.c outcome path, and DeviceBootManagerLib.c
+#   DeviceBootManagerUnableToBoot.
+# Why: the 0026 paint-codes image ran (ladder-20261205T121901Z, image
+#   bdfe606f): away_s 87.23 decodes as 60.05 baseline + 7 s (two cumulative
+#   scan probes) + 20 s (the outcome window) + 0 s paint codes - the module
+#   RAN to completion and every paint reported success, yet the operator saw
+#   no colour at all. Corroborated from the DXE core: BdsEntry prints
+#   "[Bds] Unable to boot!" then calls PlatformBootManagerUnableToBoot()
+#   followed by CpuDeadLoop() - so the light blue the operator sees is the
+#   screen state during that dead loop, reached only because StartApplication
+#   returned and BDS found nothing bootable. The panel writes have always been
+#   visible in principle; the grey hides the log's last page, which is exactly
+#   the page that says why the boot failed.
+# Fix, without any new colour: the outcome stall is now length-coded (20 s
+#   started-and-success, 26 s nothing-found, 32 s load-refused, 38 s
+#   start-failed), so away-from-fastboot names the outcome with no paint; and
+#   DeviceBootManagerUnableToBoot stalls 30 s before the dead loop, during
+#   which the last page of the DEBUG log - BDS's own failure reasons, the
+#   pre-boot module's connect and scan lines - is still on screen and can be
+#   photographed. The +30 s is also the reading that says BDS reached this
+#   hook.
+# Limits: the stalls are diagnostic; a later patch retracts them once the
+#   failure is named and fixed. The 30 s log page scrolls with DEBUG output,
+#   so only the last screenful is readable.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index 34c73ed..b296905 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -457,25 +457,26 @@ OnyxPreBootEntry (
+   // One colour per outcome, because the log this module writes cannot be seen:
+   // the console driver claimed the framebuffer earlier in the dispatch.
+   //
++  //
++  // The stall length now ENCODES the outcome, because the colour it paints has
++  // never been visible on this panel: 20 s for started-and-success, 26 s for
++  // nothing-found, 32 s for load-refused, 38 s for start-failed. The
++  // away-from-fastboot time carries the answer without any colour.
++  //
+   if (Status == EFI_SUCCESS) {
+     ReportByColour (ONYX_REPORT_STARTED_OK);
++    gBS->Stall (20 * 1000 * 1000);
+   } else if (Status == EFI_NOT_FOUND) {
+     ReportByColour (ONYX_REPORT_IMAGE_MISSING);
++    gBS->Stall (26 * 1000 * 1000);
+   } else if (Status == EFI_LOAD_ERROR) {
+     ReportByColour (ONYX_REPORT_LOAD_FAILED);
++    gBS->Stall (32 * 1000 * 1000);
+   } else {
+     ReportByColour (ONYX_REPORT_START_FAILED);
++    gBS->Stall (38 * 1000 * 1000);
+   }
+ 
+-  //
+-  // Twenty seconds with the outcome colour on the screen: the console driver
+-  // can only clear this framebuffer after this module returns, so the stall is
+-  // the window in which the last colour is visible and photographable. The
+-  // +20 s it adds to the timeline is also the reading that says the module
+-  // returned at all - a hang upstream never reaches it.
+-  //
+-  gBS->Stall (20 * 1000 * 1000);
+-
+   //
+   // Returning is the safe outcome: the dispatch continues into the modules that
+   // follow, and the boot is no worse than it was without this driver.
+diff --git a/Platforms/Xiaomi/onyxPkg/Library/DeviceBootManagerLib/DeviceBootManagerLib.c b/Platforms/Xiaomi/onyxPkg/Library/DeviceBootManagerLib/DeviceBootManagerLib.c
+index d9b1ee9..f128488 100644
+--- a/Platforms/Xiaomi/onyxPkg/Library/DeviceBootManagerLib/DeviceBootManagerLib.c
++++ b/Platforms/Xiaomi/onyxPkg/Library/DeviceBootManagerLib/DeviceBootManagerLib.c
+@@ -340,6 +340,15 @@ DeviceBootManagerUnableToBoot (
+   // the debug console before BDS paints the no-boot-OS graphic over it.
+   //
+   DEBUG ((DEBUG_ERROR, ONYX_BOOT_PREFIX "BDS has no bootable option: the application was not started: %r\n", EFI_NOT_FOUND));
++
++  //
++  // Thirty seconds with the log still on the screen: the no-boot graphic and
++  // the dead loop come right after this hook, and the last page of the log is
++  // the only readable record of why BDS found nothing bootable. The +30 s it
++  // adds to the away-from-fastboot time is also the reading that says BDS
++  // reached this hook at all.
++  //
++  gBS->Stall (30 * 1000 * 1000);
+ }
+ 
+ VOID
