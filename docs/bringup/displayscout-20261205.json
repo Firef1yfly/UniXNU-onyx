@@ -1,0 +1,38 @@
+{
+  "record_kind": "pre_registration",
+  "schema_version": 1,
+  "created_utc": "2026-12-05T15:00:00Z",
+  "title": "Display scout: read the DPU scan address while the log is visible (patch 0030)",
+  "question": "Which physical address is the MDSS/DPU scanout engine fetching from right now - the address the UniXNU menu must draw into to become visible?",
+  "why": [
+    "The 0029 two-region probe ran (ladder-20261205T144212Z, image 5a71e09d): the operator saw the panel never blink - neither Display_Reserved (0xFC800000) nor Display_Demura (0xB81C0000) is scanned by the display controller.",
+    "The menu draws into memory nobody scans, so the firmware must learn the scan address from the hardware that does the scanning: the DPU's SSPP source-window registers carry the physical addresses the scanout engine fetches from right now.",
+    "The scout is read-only, placed in Include/DXE.inc directly BEFORE GraphicsConsoleDxe - the last position where the DEBUG log is known to be visible on the panel - so its printout can be photographed."
+  ],
+  "artefacts": {
+    "fd": {
+      "sha256": "529389884e480b51bf5855f03ef5463f35e0459314e9060306a7990c21f38526",
+      "bytes": 3145728
+    },
+    "image": {
+      "sha256": "4762d9d60a06e6cd5e7b287f7d56e86fc6d10c3ba9e372a34b20cea96049c6ab",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-displayscout.img",
+      "text_offset": "0x0"
+    }
+  },
+  "series": {
+    "patches": 25,
+    "added_by": "0030-onyx-display-scout.patch"
+  },
+  "readings": [
+    "ONYX-DISPLAY: MDSS HW_REV is a plausible version word: the base 0x0AE00000 is right; photograph the SSPP register dump that follows - the register reading a value in the RAM address range names the scanout buffer",
+    "MDSS HW_REV = 0xFFFFFFFF (bus dead): SM8735's MDSS is not at 0x0AE00000 - the next candidate is the SM6xx base 0x05E00000",
+    "the scout lines never appear (log scrolls past or the panel already stopped showing): the visible window closed earlier than expected; the scout moves earlier in DXE.inc",
+    "a device hang at the scout: reading the MDSS base faulted - treat as wrong-base evidence, same as HW_REV = 0xFFFFFFFF"
+  ],
+  "does_not_prove": [
+    "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}

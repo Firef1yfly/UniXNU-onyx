@@ -1700,3 +1700,30 @@ pre-registered in `docs/bringup/tworegions-20261205.json`.
 
 The rule stands: when the panel hides the report, the timeline carries it - and now the panel
 itself becomes the decoder, one region at a time.
+
+## Round recorded 2026-12-05: neither region is scanned - the scout reads the DPU
+
+The 0029 two-region probe ran (ladder-20261205T144212Z.json, image `5a71e09d`): the operator saw
+the panel never blink - neither Display_Reserved (0xFC800000) nor Display_Demura (0xB81C0000) is
+scanned by the display controller. The menu draws into memory nobody scans, and the firmware must
+learn the address from the hardware that does the scanning.
+
+Patch `0030` adds the MDSS MMIO mapping (0x0AE00000/0x134000 - the base every SM8 sibling platform
+in this repository declares; SM6xxx/4xxx use 0x05E00000) and a **read-only** OnyxDisplayScoutDxe
+placed in Include/DXE.inc directly **before** GraphicsConsoleDxe - the last position where the
+DEBUG log is known to be visible. It prints the MDSS wrapper revision, the DPU core revision and
+every SSPP source-window register (six pipes at 0x400 stride, window +0x80..+0x94): the register
+holding a physical RAM address is the scanout buffer the menu must draw into.
+
+Built and bound: FD `52938988`, image `4762d9d6` (out/onyx-diag-displayscout.img). Readings
+pre-registered in `docs/bringup/displayscout-20261205.json`. First multi-file patch with new
+files; the pre-image files were reconstructed by reversing the 0030 edits and verified against
+the endpoint short hashes recorded by check-firmware-inputs.
+
+## Status of the colour channel
+
+| patch | image | result |
+| --- | --- | --- |
+| 0021-0028 | 1270a1e5..d1983dba | light blue; nothing visible; timeline carries the readings |
+| 0029 | 5a71e09d | neither declared display region is scanned |
+| 0030 | 4762d9d6 | built and bound, awaiting device - the scout photographs the scan address |

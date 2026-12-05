@@ -64,6 +64,7 @@ SERIES = [
     '0027-onyx-outcome-codes-and-readable-nodeboot.patch',
     '0028-onyx-preboot-display-blink-probe.patch',
     '0029-onyx-preboot-blink-two-regions.patch',
+    '0030-onyx-display-scout.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -94,6 +95,7 @@ TARGETS = {
     '0027-onyx-outcome-codes-and-readable-nodeboot.patch': 'M',
     '0028-onyx-preboot-display-blink-probe.patch': 'M',
     '0029-onyx-preboot-blink-two-regions.patch': 'M',
+    '0030-onyx-display-scout.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -1013,6 +1015,46 @@ class TwoRegionBlinkTests(unittest.TestCase):
     def header_text(self):
         text = patch_text(self.PATCH)
         return text.split('diff --git', 1)[0]
+
+
+class DisplayScoutTests(unittest.TestCase):
+    """0030: a read-only scout reports the DPU scan address while it is visible.
+
+    0029 proved neither declared display region is scanned, so the scan address
+    must come from the hardware. The scout adds the MDSS MMIO mapping (the base
+    every SM8 sibling platform declares), sits in Include/DXE.inc directly
+    before GraphicsConsoleDxe - the last position the DEBUG log is known to be
+    visible - and prints the wrapper revision, the DPU core revision and every
+    SSPP source-window register. It reads; it never writes.
+    """
+
+    PATCH = '0030-onyx-display-scout.patch'
+
+    def test_the_scout_is_a_new_read_only_module(self):
+        text = patch_text(self.PATCH)
+        self.assertIn('new file mode', text)
+        c = text.split('diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c', 1)[1]
+        body = c.split('diff --git', 1)[0]
+        self.assertIn('MmioRead32', body)
+        self.assertNotIn('MmioWrite32', body, 'the scout reads; it never writes')
+        inf_body = '\n'.join(added_source(self.PATCH,
+            'Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.inf'))
+        self.assertIn('[Depex]\n  TRUE', inf_body)
+
+    def test_the_mdss_mapping_declares_the_sm8_base(self):
+        body = '\n'.join(added_source(self.PATCH,
+            'Platforms/Xiaomi/onyxPkg/Library/MemoryMapLib/MemoryMapLib.c'))
+        self.assertIn('"MDSS",               0x0AE00000, 0x00134000, AddDev, MMAP_IO', body)
+
+    def test_the_scout_sits_before_graphicsconsole_in_the_dispatch(self):
+        text = patch_text(self.PATCH)
+        block = text.split('diff --git a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc', 1)[1]
+        lines = block.split('\ndiff --git ', 1)[0].splitlines()
+        scout = next(i for i, line in enumerate(lines)
+                     if line.startswith('+') and 'OnyxDisplayScoutDxe.inf' in line)
+        after = '\n'.join(lines[scout:])
+        self.assertIn('GraphicsConsoleDxe/GraphicsConsoleDxe.inf', after,
+                      'the scout must precede GraphicsConsoleDxe: the log window closes near it')
 
 
 class UefiSeriesTests(unittest.TestCase):

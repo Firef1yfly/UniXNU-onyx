@@ -1,0 +1,247 @@
+# onyx port 0030: scout the display controller while the log is still visible
+#
+# Scope: a new OnyxDisplayScoutDxe (read-only), its INF, one component line in
+#   onyx.dsc, one INF line in Include/DXE.inc directly before
+#   GraphicsConsoleDxe, and the MDSS MMIO region in MemoryMapLib.c.
+# Why: the 0029 two-region probe ran (ladder-20261205T144212Z, image 5a71e09d):
+#   the operator saw the panel stay exactly as before - neither region flashed -
+#   so the display controller scans neither Display_Reserved (0xFC800000) nor
+#   Display_Demura (0xB81C0000). The menu draws into memory nobody scans, and
+#   the firmware must learn the address the display actually scans from the
+#   hardware that does the scanning.
+# This patch adds the MDSS MMIO mapping (0x0AE00000, 0x134000 bytes - the base
+#   every SM8 sibling platform in this repository declares: OnePlus enchilada,
+#   Xiaomi nabu/surya/cepheus, Samsung a52qQ, Lenovo j706f; SM6xxx/4xxx use
+#   0x05E00000, and SM8735 is an SM8-family part) and a read-only scout driver
+#   placed in Include/DXE.inc directly BEFORE GraphicsConsoleDxe - the last
+#   known-visible position of the DEBUG log - which prints the MDSS wrapper
+#   revision, the DPU core revision, and every SSPP source-window register
+#   (six pipes at 0x400 stride, window +0x80..+0x94). The register holding a
+#   physical RAM address is the scanout buffer the menu must draw into.
+# Limits: read-only reconnaissance - no display state is changed, and a wrong
+#   base reads an unmapped bus (0xFFFFFFFF) rather than breaking anything; the
+#   printout must be photographed before the panel stops showing the log. The
+#   SSPP register offsets are the standard DPU source-window layout and may
+#   need widening if no address-like value appears.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c
+new file mode 100644
+index 0000000..ec40de3
+--- /dev/null
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.c
+@@ -0,0 +1,137 @@
++/** @file
++  onyx display scout: report the MDSS hardware and the scan addresses the
++  display controller holds, before the panel stops showing the DEBUG log.
++
++  Copyright (c) 2026, UniXNU contributors. All rights reserved.
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++
++  Evidence chain this driver closes (2026-12-05): direct writes to both declared
++  display memory regions - Display_Reserved (0xFC800000) and Display_Demura
++  (0xB81C0000) - never changed the panel (patches 0028/0029), so the display
++  controller scans a third address nobody has written. The memory map declares
++  no MDSS MMIO region, so this module adds the mapping and reads the hardware
++  directly: the wrapper revision at the MDSS base, the DPU core revision, and
++  the source-address registers of every SSPP (source pipe) the DPU holds. Those
++  registers carry the physical addresses the scanout engine is fetching from
++  right now; printing them while the DEBUG log is still visible names the
++  framebuffer the menu must draw into.
++
++  The MDSS base comes from the sibling platforms in this repository - every
++  SM8xxx memory map (OnePlus enchilada, Xiaomi nabu/surya/cepheus, Samsung
++  a52qQ, Lenovo j706f) declares MDSS at 0x0AE00000 with 0x134000 bytes, while
++  SM6xxx/4xxx platforms use 0x05E00000. SM8735 belongs to the SM8 family, so
++  0x0AE00000 is the expected base; if the revision register reads 0xFFFFFFFF
++  (an unmapped bus) the printout will say so and the other base is the next
++  candidate.
++
++  Limits: this driver only READS device MMIO - it changes no display state, and
++  a wrong base reads an unmapped bus rather than breaking anything. The values
++  are DEBUG at ERROR level, so the platform SerialPortLib draws them into the
++  framebuffer while it is still being scanned.
++**/
++
++#include <Uefi.h>
++#include <Library/BaseMemoryLib.h>
++#include <Library/DebugLib.h>
++#include <Library/IoLib.h>
++#include <Library/UefiBootServicesTableLib.h>
++#include <Library/UefiDriverEntryPoint.h>
++
++#define ONYX_SCOUT_PREFIX  "ONYX-DISPLAY: "
++
++//
++// MDSS wrapper and DPU core, as the SM8 sibling platforms declare them.
++//
++#define ONYX_MDSS_BASE      0x0AE00000
++#define ONYX_MDSS_SIZE      0x00134000
++#define ONYX_DPU_CORE_BASE  (ONYX_MDSS_BASE + 0x1000)
++
++//
++// SSPP (source pipe) layout inside the DPU core: six pipes at a 0x400 stride
++// starting at core + 0x5000, and within each pipe the source-window registers
++// sit at +0x80..+0x94. Every value is printed; the one that reads back as a
++// physical RAM address is the scanout buffer.
++//
++#define ONYX_SSPP_BASE      (ONYX_DPU_CORE_BASE + 0x5000)
++#define ONYX_SSPP_STRIDE    0x400
++#define ONYX_SSPP_COUNT     6
++#define ONYX_SSPP_LAST      0x94
++
++#define ONYX_MDSS_REV       0x0000
++#define ONYX_DPU_REV        0x0000
++
++STATIC
++VOID
++PrintWindow (
++  IN CONST CHAR8  *Name,
++  IN UINTN         Base,
++  IN UINTN         StartOffset,
++  IN UINTN         EndOffset
++  )
++{
++  UINTN  Offset;
++
++  for (Offset = StartOffset; (Offset + 4) <= EndOffset; Offset += 4) {
++    DEBUG ((
++      DEBUG_ERROR,
++      ONYX_SCOUT_PREFIX "%a+%03x = 0x%08x\n",
++      Name,
++      Offset,
++      MmioRead32 (Base + Offset)
++      ));
++  }
++}
++
++EFI_STATUS
++EFIAPI
++OnyxDisplayScoutEntry (
++  IN EFI_HANDLE        ImageHandle,
++  IN EFI_SYSTEM_TABLE  *SystemTable
++  )
++{
++  UINT32  WrapperRev;
++  UINT32  CoreRev;
++  UINTN   Pipe;
++
++  //
++  // The wrapper revision is the base check: a live MDSS reads back a version
++  // word, an unmapped bus reads 0xFFFFFFFF.
++  //
++  WrapperRev = MmioRead32 (ONYX_MDSS_BASE + ONYX_MDSS_REV);
++  DEBUG ((
++    DEBUG_ERROR,
++    ONYX_SCOUT_PREFIX "MDSS 0x%08x HW_REV = 0x%08x%s\n",
++    ONYX_MDSS_BASE,
++    WrapperRev,
++    (WrapperRev == 0xFFFFFFFF) ? " (bus dead - wrong base)" : ""
++    ));
++
++  CoreRev = MmioRead32 (ONYX_DPU_CORE_BASE + ONYX_DPU_REV);
++  DEBUG ((
++    DEBUG_ERROR,
++    ONYX_SCOUT_PREFIX "DPU  0x%08x REV    = 0x%08x\n",
++    ONYX_DPU_CORE_BASE,
++    CoreRev
++    ));
++
++  if (WrapperRev == 0xFFFFFFFF) {
++    return EFI_SUCCESS;
++  }
++
++  //
++  // Every SSPP source-window register, one line each: the register holding a
++  // physical RAM address is the scanout buffer the menu must draw into.
++  //
++  for (Pipe = 0; Pipe < ONYX_SSPP_COUNT; Pipe++) {
++    PrintWindow (
++      (Pipe < 2) ? "VIG" : "DMA",
++      ONYX_SSPP_BASE + Pipe * ONYX_SSPP_STRIDE,
++      0x80,
++      ONYX_SSPP_LAST + 4
++      );
++  }
++
++  DEBUG ((DEBUG_ERROR, ONYX_SCOUT_PREFIX "scan complete\n"));
++
++  return EFI_SUCCESS;
++}
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.inf b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.inf
+new file mode 100644
+index 0000000..5ff8457
+--- /dev/null
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.inf
+@@ -0,0 +1,37 @@
++## @file
++#  onyx display scout: read MDSS/DPU revisions and SSPP scan addresses while
++#  the DEBUG log is still visible.
++#
++#  Copyright (c) 2026, UniXNU contributors. All rights reserved.
++#  SPDX-License-Identifier: BSD-2-Clause-Patent
++##
++
++[Defines]
++  INF_VERSION    = 0x00010019
++  BASE_NAME      = OnyxDisplayScoutDxe
++  FILE_GUID      = 4C8D2E53-AF79-4F62-9D1A-3E5C7B90D2F4
++  MODULE_TYPE    = DXE_DRIVER
++  VERSION_STRING = 0.1
++  ENTRY_POINT    = OnyxDisplayScoutEntry
++
++[Sources]
++  OnyxDisplayScoutDxe.c
++
++[Packages]
++  MdePkg/MdePkg.dec
++
++[LibraryClasses]
++  BaseMemoryLib
++  DebugLib
++  IoLib
++  UefiBootServicesTableLib
++  UefiDriverEntryPoint
++
++#
++# READ-ONLY reconnaissance: the driver issues no writes and registers nothing,
++# so it changes no display state and a wrong base only reads an unmapped bus.
++# Its position is set in Include/DXE.inc, before GraphicsConsoleDxe, so the
++# printout lands in the part of the log the panel can still show.
++#
++[Depex]
++  TRUE
+diff --git a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc b/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
+index e643596..f4039d6 100644
+--- a/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
++++ b/Platforms/Xiaomi/onyxPkg/Include/DXE.inc
+@@ -65,6 +65,7 @@
+   INF MdeModulePkg/Universal/PrintDxe/PrintDxe.inf
+   INF MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
+   INF MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
++  INF onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.inf
+   INF MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
+ 
+ !if $(USE_CUSTOM_DISPLAY_DRIVER) == 1
+diff --git a/Platforms/Xiaomi/onyxPkg/Library/MemoryMapLib/MemoryMapLib.c b/Platforms/Xiaomi/onyxPkg/Library/MemoryMapLib/MemoryMapLib.c
+index 0f213c1..e6f87c7 100644
+--- a/Platforms/Xiaomi/onyxPkg/Library/MemoryMapLib/MemoryMapLib.c
++++ b/Platforms/Xiaomi/onyxPkg/Library/MemoryMapLib/MemoryMapLib.c
+@@ -46,6 +46,7 @@ gMemoryDescriptor[] = {
+   {"USB",                0x0A600000, 0x00200000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
+   {"AOSS",               0x0B000000, 0x04000000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
+   {"TLMM",               0x0F000000, 0x01000000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
++  {"MDSS",               0x0AE00000, 0x00134000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
+   {"SMMU",               0x15000000, 0x00200000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE},
+   {"APSS_HM",            0x17000000, 0x02000000, AddDev, MMAP_IO, UNCACHEABLE, MmIO,   NS_DEVICE}
+ };
+diff --git a/Platforms/Xiaomi/onyxPkg/onyx.dsc b/Platforms/Xiaomi/onyxPkg/onyx.dsc
+index 09412df..0fd5ff2 100644
+--- a/Platforms/Xiaomi/onyxPkg/onyx.dsc
++++ b/Platforms/Xiaomi/onyxPkg/onyx.dsc
+@@ -126,6 +126,7 @@
+   #
+   onyxPkg/Drivers/OnyxBringupReportDxe/OnyxBringupReportDxe.inf
+   UniXNUPkg/Driver/AdvancedLogDxe/AdvancedLogDxe.inf
++  onyxPkg/Drivers/OnyxDisplayScoutDxe/OnyxDisplayScoutDxe.inf
+   onyxPkg/Drivers/OnyxBdsFallbackDxe/OnyxBdsFallbackDxe.inf
+   onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+   UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
