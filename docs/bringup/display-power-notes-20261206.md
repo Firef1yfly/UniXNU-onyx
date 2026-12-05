@@ -1,0 +1,88 @@
+# onyx display power notes (2026-12-06, offline research while the phone is down)
+
+Status: analysis only. No firmware change, no device run, no new claim about
+what the panel will show. The decisive experiment remains the 0031 GDSC-gated
+scout (image 1e4500eb, preregistered in gdsc-probe-20261206.json); this note
+collects what the tree and the stock DT say about the paths that follow each
+of its readings.
+
+## Why the panel can be grey with the DPU dead
+
+The stock dtbo declares the panel as `qcom,mdss-dsi-panel-type =
+"dsi_cmd_mode"` (`nt37801 amoled cmd mode dsi csot panel with DSC`). A
+command-mode panel self-refreshes from its own GRAM: once a frame has been
+pushed, the panel keeps displaying it with the DPU fully powered down. This
+is the only reading that unifies every observation so far:
+
+- 0028/0029: direct writes to Display_Reserved (0xFC800000) and
+  Display_Demura (0xB81C0000) never changed the panel;
+- 0030: the very first MDSS read faulted the bus (grey, black, watchdog reset
+  ~22 s) - reading registers inside a collapsed GDSC raises an SError;
+- the 2026-11-29 boots DID show the DEBUG log: the DPU was alive and pushing
+  frames from Display_Reserved then.
+
+The visibility transition on 2026-11-29 itself (text visible at 04:15Z, light
+blue from 05:23Z on) is recorded but not explained. Two candidates: the
+ABL's display state at the jump differs between boot sessions (panel idle /
+display-off before handoff), or the last pushed frame differs. Nothing in the
+series touches MDSS, so the difference cannot be ours. The 0031 GDSCR reading
+measures the state directly instead of guessing.
+
+## The sanctioned re-power path does not exist in this tree
+
+`QcomPkg/Drivers/DisplayReEnablerDxe` calls
+`EFI_DISPLAY_POWER_PROTOCOL.SetDisplayPowerState(On)`
+(`gEfiDisplayPowerStateProtocolGuid`, f352021d-9593-4432-bf04-67b9f3b76080,
+header `EFIDisplayPwr.h`). Nothing in this tree publishes that protocol - it
+is published by the bootloader's own display driver, and the bootloader's UEFI
+environment is gone by the time BootShim runs. On onyx the re-enabler can only
+log `LocateProtocol` failure and return. It is used by lavender/equuleus/
+surya/miatoll, which rely on the ABL splash staying alive, not on this
+protocol answering.
+
+There is also no RPMh support in the tree: `rpmh` appears only as memory-map
+region names. If a PMIC rail has to be re-enabled, nothing in this checkout
+can do it.
+
+## What the stock DT says about the display power chain (sm8735)
+
+- MDSS top-level supply: `mmcx` only (qcom,platform-supply-entry@0 in the
+  mdss_mdp node).
+- MDSS core GDSC: `disp_cc_mdss_core_gdsc = /soc/qcom,gdsc@af09000`; int2:
+  `gdsc@af0b000`. Both inside DISP_CC at 0x0AF00000 (mapped by patch 0031).
+- DSI controller 0 (`qcom,mdss_dsi_ctrl0@ae94000`): reg-names `dsi_ctrl`,
+  `disp_cc_base` (0x0AF0F000, 4 bytes), `mdp_intf_base` (0x0AE36000);
+  `vdda-1p2-supply`.
+- DSI PHYs at 0x0AE95500 / 0x0AE97500, each `vdda-0p9-supply`.
+- Seven SSPP pipes at `qcom,sde-sspp-off` = 0x5000 0x7000 0x25000 0x27000
+  0x29000 0x2B000 0x2D000 (the offsets 0030 guessed were wrong).
+
+GDSCR (bit 31 POWER_ON, bit 0 SW_COLLAPSE) is a local register: powering the
+MDSS core back on, if it is off, is a DISP_CC register write, not an RPMh
+call. The vdda rails and mmcx are PMIC resources - if ABL dropped them,
+this checkout has no way to raise them, and display bring-up is blocked at
+the rails. Nothing observed so far says they are off (the panel is lit grey,
+not dead), so the working assumption is: GDSCR state decides, rails stay.
+
+## Reading the sibling values
+
+Display_Reserved addresses are per-device XBL splash regions, not a family
+constant: same-SoC peridot uses 0xE3940000, onyx 0xFC800000; OnePlus
+dodge/infiniti/macan/pagani and annibale share 0xFC800000. The 2026-11-29
+visible-log boots prove 0xFC800000 was being scanned at least once on onyx,
+so the declared region is not simply wrong. peridot's port being
+display-working also shows sm8735-era ABL does keep the splash region alive
+across the jump on this SoC family - which keeps the "transitional display
+state at handoff" hypothesis alive for our Nov-29-to-Dec-5 change.
+
+## What follows each 0031 reading (unchanged from the preregistration)
+
+- GDSC ON: the SSPP dump names the live scanout address; repoint the menu
+  (and, if needed, the serial framebuffer) at it.
+- GDSC OFF: the milestone path is display power bring-up in our firmware -
+  clear GDSCR SW_COLLAPSE, wait for POWER_ON, enable the disp_cc clocks
+  (byte/pixel/esc/intf per the DSI clock-names list), program the DPU
+  pipeline and push one frame to the already-initialized panel. Large, but
+  every register it touches is now mapped.
+- Fault at the GDSCR read itself: the display island is deeper off than
+  assumed (DISP_CC gated too) - reconsider before touching anything.
