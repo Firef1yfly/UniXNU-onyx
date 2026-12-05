@@ -62,6 +62,7 @@ SERIES = [
     '0025-onyx-preboot-entry-and-scan-steps.patch',
     '0026-onyx-preboot-paint-failure-codes.patch',
     '0027-onyx-outcome-codes-and-readable-nodeboot.patch',
+    '0028-onyx-preboot-display-blink-probe.patch',
 ]
 
 # Apply tree per patch. M = Mu-Silicium checkout at the baseline commit (the
@@ -90,6 +91,7 @@ TARGETS = {
     '0025-onyx-preboot-entry-and-scan-steps.patch': 'M',
     '0026-onyx-preboot-paint-failure-codes.patch': 'M',
     '0027-onyx-outcome-codes-and-readable-nodeboot.patch': 'M',
+    '0028-onyx-preboot-display-blink-probe.patch': 'M',
 }
 
 # The port's Mu checkout, resolved the way tests/test_accept_firmware.py does
@@ -902,6 +904,61 @@ class OutcomeCodeTests(unittest.TestCase):
         # The DEBUG line itself is a context line from 0014; the hunk must
         # still show it above the added stall.
         self.assertIn('BDS has no bootable option', self.hunk(self.BOOTMGR))
+
+
+class BlinkProbeTests(unittest.TestCase):
+    """0028: the outcome window blinks the Display Reserved memory directly.
+
+    The menu draws through GOP Blt into the same Display Reserved region the
+    DEBUG glyphs are drawn into by direct writes, yet no colour and no menu has
+    ever been visible. So the blink writes two alternating greys straight into
+    that region (GetFrameBufferMemory, SetMem32), once per second for the whole
+    outcome window: a panel that blinks proves the display still scans what the
+    firmware writes - the menu's invisibility is then a Blt bug - and a panel
+    that stays light blue proves the display scans elsewhere.
+    """
+
+    PATCH = '0028-onyx-preboot-display-blink-probe.patch'
+    DRIVER = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c'
+    INF = 'Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf'
+
+    def body(self, path):
+        return '\n'.join(added_source(self.PATCH, path))
+
+    def hunk(self, path):
+        text = patch_text(self.PATCH)
+        block = text.split(f'diff --git a/{path}', 1)
+        self.assertEqual(len(block), 2, f'{self.PATCH} does not touch {path}')
+        lines = block[1].split('\ndiff --git ', 1)[0].splitlines()
+        return '\n'.join(line for line in lines
+                         if line[:1] in (' ', '+', '-') and not line.startswith(('---', '+++')))
+
+    def test_the_blink_writes_memory_directly_not_through_gop(self):
+        body = self.body(self.DRIVER)
+        self.assertIn('GetFrameBufferMemory (&Base, &Length)', body)
+        self.assertIn('SetMem32 ((VOID *)(UINTN)Base', body)
+        self.assertNotIn('Blt', body.split('BlinkOnce')[1].split('}')[0],
+                         'the helper must not route through the GOP')
+
+    def test_the_outcome_codes_drive_the_blink_length(self):
+        hunk = self.hunk(self.DRIVER)
+        for token, code in (('ONYX_REPORT_STARTED_OK', 'OutcomeSeconds = 20;'),
+                            ('ONYX_REPORT_IMAGE_MISSING', 'OutcomeSeconds = 26;'),
+                            ('ONYX_REPORT_LOAD_FAILED', 'OutcomeSeconds = 32;'),
+                            ('ONYX_REPORT_START_FAILED', 'OutcomeSeconds = 38;')):
+            paint = hunk.index(f'ReportByColour ({token});')
+            assign = hunk.index(code)
+            self.assertLess(paint, assign, f'{token} must select its own window length')
+
+    def test_the_blink_alternates_two_greys_once_per_second(self):
+        body = self.body(self.DRIVER)
+        self.assertIn('BlinkOnce ((Blink & 1) ? 0xFF303030 : 0xFF808080);', body)
+        self.assertIn("gBS->Stall (1 * 1000 * 1000);", body)
+        self.assertIn('for (Blink = 0; Blink < OutcomeSeconds; Blink++)', body)
+
+    def test_the_inf_gains_the_memory_map_helper(self):
+        inf_hunk = self.hunk(self.INF)
+        self.assertIn('+  MemoryMapHelperLib', inf_hunk)
 
 
 class UefiSeriesTests(unittest.TestCase):

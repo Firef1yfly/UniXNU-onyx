@@ -1632,3 +1632,39 @@ pre-registered in `docs/bringup/outcomecodes-20261205.json`.
 The rule stands, sharpened: when the panel hides the report, the timeline carries it. The grey
 screen is the dead loop, not a mystery display state - and its 30 s log window is the first
 readable evidence of why the hand-off never stuck.
+
+## Round recorded 2026-12-05: recalibrated timeline, and the blink probe
+
+The 0027 outcome-codes image ran (ladder-20261205T123811Z.json, image `ef3538a9`): away_s 87.502.
+With the recalibrated model - away = firmware survival plus a ~35 s reset-to-Android tail - the
+firmware survived 52.4 s: 24.9 s of connects, 7 s of scan, and 20.5 s that is either the SUCCESS
+outcome stall or the menu's own 10 s auto-boot countdown (`timeout = 10` in the payload config)
+followed by an XNU attempt and a reset. The 30 s UnableToBoot tail never appeared, so BDS never
+reached the no-boot path - the firmware spends its last 20 s inside the menu or an XNU attempt
+from it, and the operator still saw no menu at all.
+
+The menu draws through GOP Blt into the same Display Reserved region (0xFC800000, the FDT's
+`cont_splash_region`) the DEBUG glyphs reach by direct writes - glyphs that were visible in every
+early boot. Two links remain: the display still scans that memory (then the menu's invisibility
+is a Blt bug), or the display scans elsewhere. Patch `0028` separates them without reading a
+colour: during the outcome window the driver blinks that region directly - one grey per second,
+two alternating greys, `LocateMemoryRegionByName` + `SetMem32`, no GOP and no Blt. A panel that
+blinks names the fix; a panel that stays light blue names the next probe. The window length still
+encodes the outcome (20/26/32/38 s) as 0027 defined it.
+
+Built and bound: FD `1998403b`, image `d1983dba` (out/onyx-diag-blinkprobe.img). Readings
+pre-registered in `docs/bringup/blinkprobe-20261205.json`. This is the first patch in the series
+that touches an INF: OnyxPreBootDxe.inf gains `BaseMemoryLib`, `MemoryMapHelperLib` and the
+`SiliciumPkg.dec` package the header path comes from.
+
+## Status of the colour channel
+
+| patch | image | result |
+| --- | --- | --- |
+| 0021-0025 | 1270a1e5..c5ae3750 | light blue; no colour ever visible |
+| 0026 | bdfe606f | 87.23 s: module completed, paints succeeded, still nothing visible |
+| 0027 | ef3538a9 | 87.50 s: outcome window and scan confirmed; BDS never reached UnableToBoot |
+| 0028 | d1983dba | built and bound, awaiting device - the blink answers whether the scan is alive |
+
+The rule stands: when the panel hides the report, the timeline carries it - and when the report
+must be seen rather than timed, the direct write is the last channel left.

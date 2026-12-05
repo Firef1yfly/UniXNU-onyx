@@ -1,0 +1,153 @@
+# onyx port 0028: blink the Display Reserved memory directly during the outcome
+#   window
+#
+# Scope: OnyxPreBootDxe.c (one helper, the blink loop, one include) and
+#   OnyxPreBootDxe.inf (MemoryMapHelperLib added).
+# Why: the 0027 outcome-codes image ran (ladder-20261205T123811Z, image
+#   ef3538a9): away_s 87.502 - with the recalibrated model (away = firmware
+#   survival + ~35 s reset-to-Android) the firmware survived 52.4 s, which is
+#   24.9 s of connects + 7 s of scan + 20 s that can no longer be told apart
+#   between the SUCCESS outcome stall and the menu's own 10 s auto-boot
+#   countdown (menu-payload timeout = 10) followed by an XNU attempt and a
+#   reset. And the operator saw no menu at all, although the menu draws through
+#   the same GOP Blt whose fills reported success - and DEBUG text drawn by
+#   direct memory writes to the same Display Reserved region was visible in
+#   every early boot. Two links remain: the display still scans the memory the
+#   firmware writes, and then the menu's invisibility is a Blt bug to fix, or
+#   the display scans elsewhere, and the firmware must find that address.
+# This patch separates them without needing to read a colour: during the
+#   outcome window the driver blinks - one second per grey, two greys
+#   alternating, written DIRECTLY into the Display Reserved memory the
+#   platform SerialPortLib uses (GetFrameBufferMemory, SetMem32), with no GOP
+#   and no Blt in between. A panel that blinks proves the scan is alive; a
+#   panel that stays light blue proves the scan is gone. The window length
+#   still encodes the outcome (20/26/32/38 s) exactly as 0027 defined it.
+# Effect on the artefact: the driver writes the whole Display Reserved region
+#   once per second during the outcome window (which also erases the DEBUG
+#   glyphs - the log's last page is only readable before this window); the
+#   volume keeps its module count and its ONYX-PREBOOT markers. All stalls
+#   stay diagnostic and a later patch retracts them.
+# Limits: the blink says whether the scan is alive, never where it went if it
+#   is not; a blink overwrites the DEBUG log page, so the 0027 photograph
+#   window and this blink share the same seconds.
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+index b296905..848215b 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.c
+@@ -45,8 +45,10 @@
+ #include <Uefi.h>
+ 
+ #include <Guid/EventGroup.h>
++#include <Library/BaseMemoryLib.h>
+ #include <Library/DebugLib.h>
+ #include <Library/MemoryAllocationLib.h>
++#include <Library/MemoryMapHelperLib.h>
+ #include <Library/PcdLib.h>
+ #include <Library/UefiBootServicesTableLib.h>
+ #include <Protocol/BlockIo.h>
+@@ -329,6 +331,38 @@ StartApplication (
+   return Status;
+ }
+ 
++//
++// One second of the blink: fill the Display Reserved memory the platform
++// SerialPortLib draws into DIRECTLY, with no GOP and no Blt in between. The
++// DEBUG glyphs prove that memory is scanned - at least early in the boot - so
++// a visible blink says the display still scans what the firmware writes and
++// the menu's invisible drawing is a Blt bug; an unchanged light blue says the
++// display scans elsewhere and the firmware must find that address.
++//
++STATIC
++VOID
++BlinkOnce (
++  IN UINT32  Packed
++  )
++{
++  EFI_MEMORY_REGION_DESCRIPTOR  Region;
++
++  //
++  // The same region the platform SerialPortLib draws the DEBUG glyphs into -
++  // SimpleFbDxe reads its framebuffer base from exactly these names, so this
++  // is where the firmware's own drawing goes.
++  //
++  ZeroMem (&Region, sizeof (Region));
++  LocateMemoryRegionByName ("Display Reserved", &Region);
++  if (!Region.Address) {
++    LocateMemoryRegionByName ("Display_Reserved", &Region);
++  }
++
++  if (Region.Address && (Region.Length >= 4)) {
++    SetMem32 ((VOID *)(UINTN)Region.Address, (UINTN)(Region.Length & ~3), Packed);
++  }
++}
++
+ 
+ /**
+   Fill the whole screen with one colour, so the hand-off result survives the
+@@ -402,6 +436,8 @@ OnyxPreBootEntry (
+ {
+   EFI_GRAPHICS_OUTPUT_PROTOCOL  *Gop;
+   EFI_STATUS                    Status;
++  UINTN                         Blink;
++  UINTN                         OutcomeSeconds;
+ 
+   if (mAttempted) {
+     return EFI_SUCCESS;
+@@ -458,23 +494,30 @@ OnyxPreBootEntry (
+   // the console driver claimed the framebuffer earlier in the dispatch.
+   //
+   //
+-  // The stall length now ENCODES the outcome, because the colour it paints has
+-  // never been visible on this panel: 20 s for started-and-success, 26 s for
+-  // nothing-found, 32 s for load-refused, 38 s for start-failed. The
+-  // away-from-fastboot time carries the answer without any colour.
++  // The blink window: its LENGTH still encodes the outcome (20 s for
++  // started-and-success, 26 s for nothing-found, 32 s for load-refused, 38 s
++  // for start-failed), but each second alternates two greys through a DIRECT
++  // memory write. A panel that blinks says the display still scans the memory
++  // the firmware writes - the menu's invisible drawing is then a Blt bug to
++  // fix; a panel that stays light blue says the display scans elsewhere.
+   //
+   if (Status == EFI_SUCCESS) {
+     ReportByColour (ONYX_REPORT_STARTED_OK);
+-    gBS->Stall (20 * 1000 * 1000);
++    OutcomeSeconds = 20;
+   } else if (Status == EFI_NOT_FOUND) {
+     ReportByColour (ONYX_REPORT_IMAGE_MISSING);
+-    gBS->Stall (26 * 1000 * 1000);
++    OutcomeSeconds = 26;
+   } else if (Status == EFI_LOAD_ERROR) {
+     ReportByColour (ONYX_REPORT_LOAD_FAILED);
+-    gBS->Stall (32 * 1000 * 1000);
++    OutcomeSeconds = 32;
+   } else {
+     ReportByColour (ONYX_REPORT_START_FAILED);
+-    gBS->Stall (38 * 1000 * 1000);
++    OutcomeSeconds = 38;
++  }
++
++  for (Blink = 0; Blink < OutcomeSeconds; Blink++) {
++    BlinkOnce ((Blink & 1) ? 0xFF303030 : 0xFF808080);
++    gBS->Stall (1 * 1000 * 1000);
+   }
+ 
+   //
+diff --git a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+index 00641a8..7048f84 100644
+--- a/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
++++ b/Platforms/Xiaomi/onyxPkg/Drivers/OnyxPreBootDxe/OnyxPreBootDxe.inf
+@@ -20,11 +20,14 @@
+   MdePkg/MdePkg.dec
+   MdeModulePkg/MdeModulePkg.dec
+   MsCorePkg/MsCorePkg.dec
++  SiliciumPkg/SiliciumPkg.dec
+   UniXNUPkg/UniXNUPkg.dec
+ 
+ [LibraryClasses]
++  BaseMemoryLib
+   DebugLib
+   MemoryAllocationLib
++  MemoryMapHelperLib
+   PcdLib
+   UefiBootServicesTableLib
+   UefiDriverEntryPoint

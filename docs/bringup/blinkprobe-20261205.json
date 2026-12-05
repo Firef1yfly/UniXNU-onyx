@@ -1,0 +1,36 @@
+{
+  "record_kind": "pre_registration",
+  "schema_version": 1,
+  "created_utc": "2026-12-05T13:05:00Z",
+  "title": "Display blink probe during the outcome window (patch 0028)",
+  "question": "Does the display controller still scan the memory the firmware writes, or has it stopped - and with it every GOP write the menu depends on?",
+  "why": [
+    "The 0027 outcome-codes image ran (ladder-20261205T123811Z, image ef3538a9): away_s 87.502. With the recalibrated model (away = firmware survival + ~35 s reset-to-Android) the firmware survived 52.4 s: 24.9 s of connects + 7 s of scan + 20.5 s that can no longer be told apart between the SUCCESS outcome stall and the menu's own 10 s auto-boot countdown (menu-payload timeout = 10) followed by an XNU attempt and a reset. The 30 s UnableToBoot tail never appeared, so BDS never reached the no-boot path - the menu (or an XNU attempt from it) is what the firmware spends its last 20 s on.",
+    "And the operator saw no menu at all, although the menu draws through the same GOP Blt whose fills reported success, into the same Display Reserved region (0xFC800000, the FDT's cont_splash_region) the DEBUG glyphs are drawn into by direct writes - and those glyphs were visible in every early boot.",
+    "Two links remain and this patch separates them without reading a colour: during the outcome window the driver blinks - one grey per second, two greys alternating, written DIRECTLY into the Display Reserved region (LocateMemoryRegionByName + SetMem32), with no GOP and no Blt in between. A panel that blinks proves the scan is alive and the menu's invisibility is a Blt bug; a panel that stays light blue proves the scan is gone and the firmware must find where it went."
+  ],
+  "timeline_codes": {
+    "outcome window": "length still encodes the outcome (20 s success / 26 s not-found / 32 s load-refused / 38 s start-failed) exactly as 0027 defined",
+    "blink": "one second per grey, two alternating greys 0xFF808080 / 0xFF303030, direct SetMem32 over the whole Display Reserved region",
+    "30 s nodeboot tail": "BDS reached UnableToBoot (0027); its absence means the reset happened before BDS finished"
+  },
+  "artefacts": {
+    "fd": {"sha256": "1998403b68f4dd7487516756277482489442874049175584971769890703399", "bytes": 3145728},
+    "image": {"sha256": "d1983dba0e2c92282b45c85bc76dbf8d3f63e7747773d5ac4857d5323371d205", "bytes": 20779008, "path": "out/onyx-diag-blinkprobe.img", "text_offset": "0x0"}
+  },
+  "series": {
+    "patches": 23,
+    "added_by": "0028-onyx-preboot-display-blink-probe.patch"
+  },
+  "readings": [
+    "the panel blinks (dark/light grey alternately) during the outcome window: the display still scans the firmware's memory - the menu's invisibility is a Blt or pixel-format bug in the GOP path; fix that and the menu becomes visible",
+    "the panel stays light blue through the whole window: the display no longer scans 0xFC800000 - the firmware must find the address the display controller actually scans (ABL splash hand-off) and point the menu there",
+    "no blink window at all (away_s ~117-135 without ~20 s of it, or the 0027-like total): decode which branch of the hand-off was taken from the window length",
+    "the blink overwrites the DEBUG glyphs: the log's last page is only readable before the outcome window starts"
+  ],
+  "does_not_prove": [
+    "where the display scans if the blink is invisible - that needs the next probe",
+    "a milestone: milestone 1 still needs one image hash cold-booting into an interactive menu three times with a saved log each time"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}
