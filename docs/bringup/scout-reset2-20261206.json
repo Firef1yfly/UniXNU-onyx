@@ -45,5 +45,13 @@
     "status": "unmeasured; row table narrowed by the control-v2 measurement",
     "evidence_limit": "The control-v2 run (ladder-20261206T060841Z.json) measured that a dead loop at the scout position does not return within the ~130 s window, so this probe's dead-loop exits are not host-observable in the standard ladder window: the roughly 87-94 s dump row is retired, and a no-return now means 'MMIO survived through the dump' or 'the driver never dispatched' - which the previous 0030 fault run makes the latter unlikely but not excluded. The two fault rows remain reset-backed (0030 measured an SError at scout time resetting at ~57 s): a return near ~57-64 s still names the GDSCR read as the fault, and a return near ~72-79 s still names GDSCR-ok with the MDSS read faulting. The panel channel is unchanged: DEBUG text or menu appearing means the DPU pushes; a constant grey is inconclusive."
   },
+  "interpretation_amendment": {
+    "date": "2026-12-06",
+    "status": "measured, no-return row (MMIO survived or driver never dispatched)",
+    "run": "docs/bringup/ladder-20261206T063059Z.json (image b8af4003 confirmed by --confirm-sha256)",
+    "measured": "left fastboot at +10.954 s, no return within the 130.308 s window (107 samples, away_s null); no panel report was recorded for this run",
+    "reading": "neither SError-backed row fired: no ~57-64 s return (so the GDSCR read did not fault) and no ~72-79 s return (so, if the driver dispatched, the MDSS HW_REV read and the SSPP dump survived - DISP_CC and MDSS are both readable and the display island is up, whether the GDSC was already on or the un-collapse restored it). The grey persisting would then mean the DPU is not pushing the framebuffer the firmware writes; the SSPP values that name the scanout buffer were lost with the dead loop because the panel channel did not carry them",
+    "does_not_establish": "that the driver dispatched (a dispatch failure and a surviving dump end in the same no-return; the 0030 fault run makes non-dispatch unlikely but it is not excluded), that the un-collapse write took effect, or the scanout address - the dump output was never carried to an observer"
+  },
   "boot_command_safety": "fastboot boot only; never fastboot flash"
 }

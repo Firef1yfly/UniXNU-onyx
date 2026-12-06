@@ -165,6 +165,11 @@ The Mu-Silicium side is carried as a series in [patches/uefi](patches/uefi):
 | `0025` | paints white at the module entry (before anything) and navy after the connects, and makes the volume scan countable with a 3 s stall per probed firmware volume |
 | `0026` | each dead paint link costs its own timeline seconds (4 s no GOP, 5 s unusable mode, 7 s refused Blt) and the outcome colour is held 20 s |
 | `0027` | the outcome stall is length-coded (20/26/32/38 s) and `DeviceBootManagerUnableToBoot` stalls 30 s so the log's last page is photographable before the dead loop |
+| `0028` | blink probe: writes two alternating greys straight into the declared display regions — a panel that blinks proves the display still scans what the firmware writes (it never blinked: neither region is scanned) |
+| `0029` | blinks `Display_Reserved` and `Display_Demura` on alternating seconds, so the seconds that flash name the scanned region (none flashed: the panel keeps showing ABL's last frame) |
+| `0030` | `OnyxDisplayScoutDxe`: a read-only scout at the last visibly-logged dispatch position prints the MDSS revision and every SSPP source window; its first read faulted and reset the board ~22 s in — the base was right (stock DT `mdss_mdp@ae00000`), the display GDSC domain was collapsed |
+| `0031` | gates every MDSS access on the DISP_CC GDSCR `POWER_ON` bit and dumps the seven SSPP pipes the stock DT declares; the GDSCR status reads are safe with the domain collapsed |
+| `0032` | clears GDSCR `SW_COLLAPSE` and polls `POWER_ON` for 2 ms (the Linux `gdsc.c` enable shape) before touching MDSS; a rail-held domain stops with MDSS untouched |
 
 `0002` and `0003` were withdrawn: their content now lives in `0007`, `0008` and
 `0009`. The remaining series applies cleanly, in order, to a fresh
