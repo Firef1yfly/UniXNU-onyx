@@ -40,5 +40,10 @@
     "a rail fix: the roughly 72-79 s row is a boundary of this checkout (no RPMh), not a solved step",
     "the scanout address: the SSPP values survive only in a panel photograph; the row alone names the branch, not the buffer"
   ],
+  "interpretation_amendment": {
+    "date": "2026-12-06",
+    "status": "unmeasured; row table narrowed by the control-v2 measurement",
+    "evidence_limit": "The control-v2 run (ladder-20261206T060841Z.json) measured that a dead loop at the scout position does not return within the ~130 s window, so this probe's dead-loop exits are not host-observable in the standard ladder window: the roughly 87-94 s dump row is retired, and a no-return now means 'MMIO survived through the dump' or 'the driver never dispatched' - which the previous 0030 fault run makes the latter unlikely but not excluded. The two fault rows remain reset-backed (0030 measured an SError at scout time resetting at ~57 s): a return near ~57-64 s still names the GDSCR read as the fault, and a return near ~72-79 s still names GDSCR-ok with the MDSS read faulting. The panel channel is unchanged: DEBUG text or menu appearing means the DPU pushes; a constant grey is inconclusive."
+  },
   "boot_command_safety": "fastboot boot only; never fastboot flash"
 }

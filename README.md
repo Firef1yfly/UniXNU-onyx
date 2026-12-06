@@ -42,6 +42,26 @@ disappears behind a uniform light blue early in the boot, and the patches
 0016–0027 turn each hand-off step into seconds the harness already measures.
 Read [the takeover record](docs/TAKEOVER-UEFI.md) before changing anything here.
 
+### How this board ends a boot (measured 2026-12-06)
+
+Three terminal behaviours are now measured, and they bound what any timeline
+row can claim:
+
+- an SError/bus fault at scout time resets the board to Android at roughly
+  57 s away (the 0030 run) — the only reset mechanism a firmware hang or
+  probe can rely on before the application runs;
+- `ResetSystem(EfiResetCold)` is a no-op: onyx.dsc links
+  `ArmPsciResetSystemLib`, the PSCI SMC returns without resetting, and the
+  boot continues (measured by the reset-delimited control,
+  `ladder-20261206T055323Z.json`);
+- a deliberate `CpuDeadLoop` at scout time does **not** return within the
+  ~130 s ladder window (measured by control v2, `ladder-20261206T060841Z.json`).
+
+Consequence: a stall-length code is only decodable when an SError closes the
+timeline; `no-return` never proves that the firmware reached the menu, and
+panel grey is inconclusive on its own (the stock dtbo declares the panel
+`dsi_cmd_mode` — it self-refreshes the last ABL frame).
+
 ### The onyx boot loader adds `text_offset` to the jump address
 
 This is the most important board fact discovered so far, and it invalidates every

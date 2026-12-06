@@ -37,5 +37,14 @@
     "anything about the display GDSC, the DPU, or the grey panel - no MMIO access",
     "that the reviewed series' scout executes identically (the probe tree differs in exactly this driver)"
   ],
+  "interpretation_amendment": {
+    "date": "2026-12-06",
+    "status": "measured, second row (no return in the window)",
+    "run": "docs/bringup/ladder-20261206T060841Z.json (image 6b16208e confirmed by --confirm-sha256)",
+    "measured": "left fastboot at +10.599 s, no return within the 130.308 s window (107 samples, away_s null); operator reports a constant grey panel",
+    "reading": "a dead loop at the scout position is NOT reset within the ~130 s observation window. Two live explanations: (a) no watchdog is armed in this boot flow before the application runs (a dead loop never resets), or (b) a minutes-class DXE watchdog exists and would fire beyond the window - a self-return near ~6 minutes, if observed on the still-hung board, would confirm (b) and partially rescue the terminal action with a much longer decode window. In either case the dead-loop terminal is not host-observable inside the standard ladder window, and a no-return cannot separate 'driver never dispatched' from 'dead loop not reset'.",
+    "consequence": "the v4 probe rows that end in a dead loop are not decodable within the standard window; its SError-fault rows remain the only reset-backed rows, because 0030 measured a fault resetting at ~57 s. The dispatch question stays open until either a longer-window self-return is observed or a fault-terminated calibration probe runs.",
+    "does_not_establish": "that the watchdog cannot reset a dead loop at all (only that it did not within ~120 s of firmware time), or that the scout driver dispatched in this run"
+  },
   "boot_command_safety": "fastboot boot only; never fastboot flash"
 }
