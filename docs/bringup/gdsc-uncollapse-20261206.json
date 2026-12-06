@@ -38,5 +38,11 @@
     "a milestone: milestone 1 still needs one image hash cold-booting to an interactive menu three times with a saved log each time",
     "a rail fix: this patch cannot raise mmcx or a parent supply - a rail-held reading is a boundary of this checkout, not a solved step"
   ],
+  "interpretation_amendment": {
+    "date": "2026-12-06",
+    "review": "docs/bringup/gdsc-observation-review-20261206.json",
+    "status": "0032 remains unmeasured. The original prediction table above is preserved; the 0031 no-return observation did not validate its stall decoding or the safety assumptions in why.",
+    "evidence_limit": "Constant grey is inconclusive and cannot identify a rail fault. POWER_ON does not by itself establish clocks, retained pipeline programming or command-mode frame submission. A failed bounded power-up poll, if actually captured, still does not uniquely identify mmcx as the cause."
+  },
   "boot_command_safety": "fastboot boot only; never fastboot flash"
 }

@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "record_kind": "evidence_review",
+  "title": "0031 observation review: no USB return is an inconclusive branch reading",
+  "review_date": "2026-12-06",
+  "supersedes_interpretation_in_commit": "ce93bc8",
+  "raw_record": {
+    "path": "docs/bringup/ladder-20261206T033239Z.json",
+    "sha256": "440e44a5061d1bf5dcd9e83c21af57496e37d15bb0a9956785d6267c5dcb507a",
+    "unchanged": true
+  },
+  "artefacts": {
+    "image": {
+      "sha256": "1e4500ebf67608c29b5c3c25cd82bf70a623a72dd445373b61faed6f46befb56",
+      "bytes": 20779008
+    },
+    "fd": {
+      "sha256": "70411821f9826050ce0dd86bca519e488b27b0a2f5f6ac69a2b3a81c02cf5c93",
+      "bytes": 3145728,
+      "verification": "Rehashed from the recorded image at kernel_field_offset + 256; the hash matches the 0031 pre-registration. This verifies packaging, not driver execution."
+    }
+  },
+  "measured": {
+    "fastboot_boot_exit_code": 0,
+    "bootloader_fresh": true,
+    "verdict": "disconnected_after_boot",
+    "left_fastboot_s": 10.711,
+    "observation_window_s": 130.083,
+    "last_fastboot_absence_s": 119.372,
+    "resolution_s": 1.137,
+    "samples": 107,
+    "away_s": null,
+    "android_s": null,
+    "gdscr_values": null,
+    "sspp_values": null,
+    "operator_report": {
+      "quote": "灰屏没有闪烁",
+      "source": "Operator message following this 0031 attempt; no photograph or register log was supplied."
+    }
+  },
+  "classification": "inconclusive",
+  "supported_conclusions": [
+    "For this image hash and cold-restarted bootloader, fastboot acknowledged the download and boot; subsequent polling found no fastboot return or recognized Android enumeration before the observation window ended.",
+    "The operator reported an unchanged grey panel. The scout in 0031 is read-only; the full image still includes the earlier preboot blink code, so the absence of flicker does not establish which driver or branch executed.",
+    "The absence duration is a lower bound within the recorded window. The null away_s value is not an approximately 120-second reboot measurement."
+  ],
+  "retracted_conclusions": [
+    "RETRACTED: scout survived without SError; GDSCR and gated MDSS accesses both succeeded. No driver-local log or terminal marker was captured.",
+    "RETRACTED: the 0030 fault route has been excluded. This run does not locate the stop or prove that the same watchdog/reset path was active.",
+    "RETRACTED: this run proves preboot completed, UniXNU entered its menu, SetWatchdogTimer(0) ran, or the device hangs forever. None of those stages is observed in this record.",
+    "RETRACTED: constant grey during 0032 uniquely means mmcx/parent-supply holds the domain off. Power status, clocks, pipeline programming, command-mode frame submission, buffer visibility and execution progress are not separated by that observation."
+  ],
+  "prediction_review": {
+    "original_tables_preserved": [
+      "docs/bringup/gdsc-probe-20261206.json",
+      "docs/bringup/gdsc-uncollapse-20261206.json"
+    ],
+    "status": "The 0031 observation did not yield a completed reset interval, so it does not select the original approximately 57/68/80-second rows. Stall duration alone is not observable if execution never reaches an independently confirmed terminal event.",
+    "applies_to_0032": "The built image f335bfec remains unmeasured in this review. A blank panel is inconclusive; a visible log is useful only to the extent that actual GDSCR values and explicit progress markers can be read. Even a measured reset interval does not identify one failing MMIO access without an independent signal."
+  },
+  "next_experiment_requirements": [
+    "Before another device command, confirm the exact serial is available in adb or fastboot. A Xiaomi USB VID/PID alone neither provides adb control nor identifies a firmware stage.",
+    "Prefer a temporary read-only scout probe with a calibrated terminal action at the probe boundary, before StartImage. First establish that the no-MMIO control can reach that action and that the host can observe it.",
+    "If a reset-delimited probe is used, give GDSC-OFF and dump-complete paths distinct pre-registered delays and the same explicit reset; keep the reset tail separate from the coded stall. Do not interpret no-return as either branch.",
+    "Bind the control, probe image and FD to measured SHA-256 values before boot. Keep raw capture separate from interpretation, and require direct register evidence before changing framebuffer addresses or declaring a rail fault."
+  ],
+  "does_not_prove": [
+    "GDSC power state or the cause of the grey panel",
+    "safe MMIO access at the probe position",
+    "ABL power collapse, retained DPU programming or any specific fault handler",
+    "menu visibility, working input, log export or milestone 1"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}

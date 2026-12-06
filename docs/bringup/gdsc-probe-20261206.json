@@ -38,5 +38,11 @@
     "a milestone: milestone 1 still needs one image hash cold-booting to an interactive menu three times with a saved log each time",
     "which register offset inside the SSPP block is the source address if the GDSC is off - the dump only exists on the ON branch"
   ],
+  "interpretation_amendment": {
+    "date": "2026-12-06",
+    "review": "docs/bringup/gdsc-observation-review-20261206.json",
+    "status": "0031 was attempted; the original prediction table above is preserved, not validated. No reset interval or register values were captured, so the GDSC and MDSS branch results remain unknown.",
+    "evidence_limit": "The DT panel mode supports a self-refresh hypothesis, but it does not measure ABL handoff power state. Linux register access under its own prerequisites does not establish unconditional UEFI MMIO safety."
+  },
   "boot_command_safety": "fastboot boot only; never fastboot flash"
 }

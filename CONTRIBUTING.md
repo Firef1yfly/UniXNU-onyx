@@ -201,6 +201,14 @@ each would mean. A reading that lands between two entries in that table
 falsifies the method, and the record says so instead of rounding to the nearest
 guess.
 
+A duration code needs an observed terminal event. If a probe continues into an
+application that can disable the watchdog, a no-return observation cannot reveal
+the earlier stall length or prove that the probe completed. Calibrate the terminal
+action independently before decoding a reset-delimited experiment. Keep raw
+captures unchanged, attach later corrections explicitly, and classify an unchanged
+panel as inconclusive unless an independent signal identifies the branch. See
+[the 0031 observation review](docs/bringup/gdsc-observation-review-20261206.json).
+
 ## The owned-path rule
 
 `porting.toml` assigns every meaningful path to one or more areas. A change under

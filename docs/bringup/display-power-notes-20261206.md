@@ -1,10 +1,23 @@
 # onyx display power notes (2026-12-06, offline research while the phone is down)
 
-Status: analysis only. No firmware change, no device run, no new claim about
-what the panel will show. The decisive experiment remains the 0031 GDSC-gated
-scout (image 1e4500eb, preregistered in gdsc-probe-20261206.json); this note
-collects what the tree and the stock DT say about the paths that follow each
-of its readings.
+Status update, 2026-12-06: 0031 was attempted, but its power-state reading is
+**inconclusive**. The raw record is `ladder-20261206T033239Z.json`; the governing
+interpretation is [the observation review](gdsc-observation-review-20261206.json).
+No GDSCR or SSPP values were captured. The device was absent from fastboot for
+the final 119.372 seconds of the window; `away_s` and `android_s` are null.
+The operator reported "灰屏没有闪烁". This does not establish that the scout ran,
+that its accesses succeeded, that the menu was entered, or that any rail is off.
+0032 remains built but unmeasured.
+
+The research below predates that observation. Its assertions of a unique
+root cause, unconditional MMIO safety and automatic display recovery are
+**hypotheses, not established device results**. A command-mode panel can preserve
+a frame without continued DPU updates, but the DT mode alone does not measure
+ABL handoff power state. The historical approximately 57/68/80-second decoding
+requires a completed, independently established reset path; no-return cannot
+select those branches. An unchanged panel under 0032 cannot identify mmcx as
+the cause. The next timing experiment needs a calibrated terminal action at the
+scout boundary, or an independent channel capturing actual register values.
 
 ## Why the panel can be grey with the DPU dead
 
