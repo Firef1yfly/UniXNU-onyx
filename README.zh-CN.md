@@ -30,6 +30,22 @@ DEBUG 日志在开机早期就被整屏浅蓝盖住，补丁 0016–0027 把交�
 测量的秒数。
 改动这里任何内容之前，请先阅读[接手记录](docs/TAKEOVER-UEFI.md)。
 
+### 这块板子如何结束一次开机（2026-12-06 实测）
+
+三种终端行为已实测，它们划定了任何时间线读数能声称的上限：
+
+- scout 时段的 SError/总线故障会把板子复位回 Android，离开 fastboot 约 57 秒
+  （0030 那次运行）——这是应用运行之前，固件挂起或探针唯一能依赖的复位机制；
+- `ResetSystem(EfiResetCold)` 是无操作：onyx.dsc 链接的是
+  `ArmPsciResetSystemLib`，PSCI SMC 调用返回但设备不复位，引导继续
+  （由复位标定 control 实测，`ladder-20261206T055323Z.json`）；
+- scout 时段的主动 `CpuDeadLoop` **不会**在 ~130 秒的阶梯观测窗内回来
+  （由 control v2 实测，`ladder-20261206T060841Z.json`）。
+
+推论：只有 SError 收尾时，stall 时长码才是可判读的；`no-return` 永远不能
+证明固件到了菜单；面板灰屏单独存在时是不确定读数（stock dtbo 声明面板为
+`dsi_cmd_mode`——它自刷新 ABL 留下的最后一帧）。
+
 ### onyx 的 bootloader 会把 `text_offset` 加到跳转地址上
 
 这是目前发现的最关键的板级事实，它推翻了此前所有"被 fastboot 接受、随后黑屏"的观察：
