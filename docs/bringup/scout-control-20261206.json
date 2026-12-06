@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "record_kind": "pre_registration",
+  "created_utc": "2026-12-06T04:15:00Z",
+  "title": "Scout-position control: no-MMIO probe with a calibrated terminal reset",
+  "question": "Can a driver at the scout dispatch position end its own timeline with a host-observable ResetSystem(EfiResetCold), so a later stall-coded probe becomes decodable?",
+  "why": [
+    "The 0031 review (docs/bringup/gdsc-observation-review-20261206.json) found the no-return observation undecodable: once the boot continues past the scout into the menu and SetWatchdogTimer(0), the away timeline can no longer reveal earlier stall lengths, and a hang is indistinguishable from continued execution. The fix is a terminal action at the probe boundary itself.",
+    "At the scout position the firmware watchdog is still armed (it is only disabled later by the UniXNU application), so this probe ends the boot before the menu path exists. If ResetSystem works, the board returns to Android through the normal reset tail and away_s = firmware-time-to-scout + coded stall + tail, with every term host-measurable.",
+    "This control carries no MMIO access at all. It isolates the reset mechanism from any display-domain question: if this image does not produce a clean reset reading, no timing code built on it is decodable, and the 0032 panel-only readout remains the fallback."
+  ],
+  "artefacts": {
+    "fd": {
+      "sha256": "7bb8e1a6cd908bd393fb988fdbc3850b785d0766757cbb24008e280bb5b9f187",
+      "bytes": 3145728
+    },
+    "image": {
+      "sha256": "32e14a3f83c761a2756ae2bfc2cd517fbd42605ac4de2c7260655af64960c878",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-scoutctl.img",
+      "text_offset": "0x0"
+    },
+    "dtb": {
+      "sha256": "42dc9ca6223c3b0ba61d6960c611bca08ddeb2283d41657cbf2d0fe7f88d013f"
+    }
+  },
+  "probe_tree": {
+    "note": "Built from a probe tree: OnyxDisplayScoutDxe.c replaced by a no-MMIO entry (DEBUG marker, 6 s stall, ResetSystem), then restored byte-for-byte (sha256 59da29fe26e4b6d74fd24dd3f59da4008940b4067f32f6563a9c934ac26f3b39) and the series endpoint re-verified with check-firmware-inputs --require-uefi (27 files match). This image is not produced by the reviewed series."
+  },
+  "predictions": [
+    "away_s about 59-66 s (firmware time to the scout near the 21.9 s the 0030 fault shape implies, plus the 6 s stall, plus the 35.1-36.2 s control reset tail): the scout-position driver dispatched, the 6 s stall ran, and ResetSystem(EfiResetCold) produced a host-observable reset - the timing channel is calibrated and the reset probe's codes become decodable",
+    "away_s about 57 s indistinguishable from a watchdog fault, or any other completed reset row: only a control this simple cannot produce it except by unrelated reset behaviour; a reading here means the scout position or the reset tail differs from the model and the method needs recalibration before any probe decoding",
+    "no return within the observation window: ResetSystem is unavailable or ineffective in this environment (or the driver never dispatched). The timing channel stays unusable; the 0032 panel-only readout is the fallback and its grey remains inconclusive"
+  ],
+  "readings_note": "Decode against a fresh control baseline if one exists; otherwise against the 2026-11-29 control records 35.126/35.348/36.175 s. away_s is the channel; android_s is recorded as a cross-check.",
+  "does_not_prove": [
+    "anything about the display GDSC, the DPU, or the grey panel - this image performs no MMIO access",
+    "that the scout driver of the reviewed series executes identically (the probe tree differs from the series endpoint in exactly this driver)"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}
