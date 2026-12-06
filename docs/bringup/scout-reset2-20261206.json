@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "record_kind": "pre_registration",
+  "created_utc": "2026-12-06T06:05:00Z",
+  "title": "GDSC scout v4: un-collapse attempt with watchdog-delimited outcome rows",
+  "question": "Is the MDSS display island reachable when our firmware runs (DISP_CC GDSCR readable? MDSS readable? un-collapse effective?), answered by rows the armed watchdog makes decodable at the scout itself.",
+  "why": [
+    "The v4 probe keeps 0032's MMIO behaviour (GDSCR gate, conditional SW_COLLAPSE clear with a 2 ms POWER_ON poll, seven-pipe SSPP dump) and replaces the unusable exits: every path ends in a host-observable event - a deliberate CpuDeadLoop where MMIO survived, or the SError/watchdog reset where it did not - because the previous control measured ResetSystem (ArmPsciResetSystemLib) as a no-op here (ladder-20261206T055323Z.json).",
+    "Rows are separated by 15 s delays placed BEFORE the next observable boundary: the GDSCR read is the first MMIO; the MDSS HW_REV attempt sits 15 s after the GDSCR work; the dump completion dead-loops 15 s after the scan. The watchdog fires at scout time with the ~21.9 s survival (0030) plus the ~35 s tail, so delays map one-to-one into away_s.",
+    "Safety: the SW_COLLAPSE clear and its bounded poll follow the Linux gdsc enable shape as verified on 2026-12-06 (PWR_ON_MASK=BIT(31), SW_COLLAPSE_MASK=BIT(0), STATUS_POLL_TIMEOUT_US=2000); the kernel's RETAIN CXC writes, interconnect vote and parent-supply raise are deliberately absent (no RPMh). A POWER_ON indication alone does not prove clocks, retained pipeline state or frame submission. Every row that ends in a watchdog reset is an outcome the board has returned from repeatedly (0030 and the reset tails of seven earlier boots)."
+  ],
+  "artefacts": {
+    "fd": {
+      "sha256": "ef6612267bd0bd9fee2b10825973b7d6e1806fc73d623ec6cf415b325007059a",
+      "bytes": 3145728
+    },
+    "image": {
+      "sha256": "b8af40035ac17181c948d86c09e58a975555a6ae8eb8aea55e9c3d3700c91e7b",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-scoutreset2.img",
+      "text_offset": "0x0"
+    },
+    "dtb": {
+      "sha256": "42dc9ca6223c3b0ba61d6960c611bca08ddeb2283d41657cbf2d0fe7f88d013f"
+    }
+  },
+  "probe_tree": {
+    "note": "Built from a probe tree: the 0032 series-endpoint scout edited in place (15 s delays, MDSS probe on the rail-held path, CpuDeadLoop terminals; BaseLib include added for CpuDeadLoop), then restored byte-for-byte (sha256 59da29fe) and the series endpoint re-verified with check-firmware-inputs --require-uefi (27 files match). Not produced by the reviewed series."
+  },
+  "order": "Run control v2 (docs/bringup/scout-control2-20261206.json, image 6b16208e) first and only decode this probe if the control returned inside its predicted band.",
+  "predictions": [
+    "away_s about 22 + 15 + watchdog interval + tail = roughly 72-79 s: GDSCR reads succeeded (DISP_CC readable), the un-collapse attempt did not raise POWER_ON, and the deliberate MDSS HW_REV read faulted - the display island is unreachable despite DISP_CC being up (rail-held, or GDSCR lies); the milestone path needs rails or votes this checkout does not have",
+    "away_s about 22 + 15 + 15 + watchdog interval + tail = roughly 87-94 s: the MDSS read (and the SSPP dump after it) survived - the island is reachable and, if the un-collapse restored it, the DPU may even push again; the SSPP values themselves survive only in a panel photograph, and the panel path (DEBUG text or menu appearing) is the strongest possible reading here",
+    "away_s about 57-64 s: the very first MMIO (the DISP_CC GDSCR read) faulted - the display island is deeper off than assumed, DISP_CC gated too",
+    "no return within the observation window while the control v2 run returned: an MMIO access wedged the bus without a watchdog fault, or the dead loop is not watchdog-resettable after MMIO - the timing channel is unusable for the display question",
+    "panel during the probe: if the DPU actually resumed pushing, DEBUG text or a changed frame appears - photograph it; a constant grey is inconclusive on its own"
+  ],
+  "does_not_prove": [
+    "a milestone: milestone 1 still needs one image hash cold-booting to an interactive menu three times with a saved log each time",
+    "a rail fix: the roughly 72-79 s row is a boundary of this checkout (no RPMh), not a solved step",
+    "the scanout address: the SSPP values survive only in a panel photograph; the row alone names the branch, not the buffer"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}

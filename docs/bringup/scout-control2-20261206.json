@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "record_kind": "pre_registration",
+  "created_utc": "2026-12-06T06:05:00Z",
+  "title": "Scout-position control v2: watchdog-delimited terminal action (dead loop)",
+  "question": "Does a driver at the scout dispatch position end its own timeline with a host-observable watchdog reset, now that ResetSystem is measured unavailable (PSCI SMC no-op, ladder-20261206T055323Z.json)?",
+  "why": [
+    "The previous control (image 32e14a3f) ended in ResetSystem(EfiResetCold), which onyx.dsc links as ArmPsciResetSystemLib; the board never returned and the operator saw a constant grey. A CPU hung inside the SMC would have been watchdog-reset within the window (the 0030 fault shape proves the armed watchdog works at scout time), so the SMC returned without resetting. The armed watchdog itself is therefore the terminal action this control calibrates: stall 6 s, then CpuDeadLoop, and the watchdog resets the board to Android.",
+    "No MMIO anywhere: like the previous control, this isolates dispatch and the terminal mechanism from any display-domain question. A clean return near the predicted row calibrates both, and only then are the v4 GDSC probe rows decodable.",
+    "Model: away_s = firmware-time-to-scout (~21.9 s, the 0030 fault survival) + 6 s stall + watchdog interval + the ~35.1-36.2 s reset tail. The watchdog interval after a deliberate dead loop is not separately measured; the predicted band carries that as uncertainty and the control's measured value becomes the reference the probe rows are decoded against."
+  ],
+  "artefacts": {
+    "fd": {
+      "sha256": "fb751126a21407db04d36db0e7211db154bc342791ee766365afe5fa2f537503",
+      "bytes": 3145728
+    },
+    "image": {
+      "sha256": "6b16208ecd4204df920ac3d4c556a1d45890a62b8e255441fa073dd4be49e151",
+      "bytes": 20779008,
+      "path": "out/onyx-diag-scoutctl2.img",
+      "text_offset": "0x0"
+    },
+    "dtb": {
+      "sha256": "42dc9ca6223c3b0ba61d6960c611bca08ddeb2283d41657cbf2d0fe7f88d013f"
+    }
+  },
+  "probe_tree": {
+    "note": "Built from a probe tree: OnyxDisplayScoutDxe.c replaced by a no-MMIO entry (marker, 6 s stall, CpuDeadLoop), then restored byte-for-byte (sha256 59da29fe) and the series endpoint re-verified with check-firmware-inputs --require-uefi (27 files match). Not produced by the reviewed series."
+  },
+  "predictions": [
+    "away_s roughly 63-70 s (21.9 s to the scout + 6 s stall + watchdog interval + ~35 s tail, watchdog interval unmeasured): the scout driver dispatched, the stall ran, and the watchdog reset from the dead loop - dispatch at the scout position and the watchdog tail are both calibrated, and the v4 GDSC probe rows become decodable",
+    "no return within the observation window: either the scout driver did not dispatch at all in this build (the boot then continues into the menu path and hangs after SetWatchdogTimer(0), indistinguishable from a failed watchdog from the host) or the watchdog cannot reset a dead loop. Both leave the timing channel unusable; the readout falls back to the panel only, whose constant grey stays inconclusive",
+    "away_s near ~57 s or another completed row: the model (survival, watchdog interval or tail) is off; recalibrate before decoding anything else"
+  ],
+  "supersedes": "the explicit-reset control (docs/bringup/scout-control-20261206.json, image 32e14a3f), whose measured run is recorded in its interpretation_amendment",
+  "does_not_prove": [
+    "anything about the display GDSC, the DPU, or the grey panel - no MMIO access",
+    "that the reviewed series' scout executes identically (the probe tree differs in exactly this driver)"
+  ],
+  "boot_command_safety": "fastboot boot only; never fastboot flash"
+}

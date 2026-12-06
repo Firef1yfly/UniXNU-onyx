@@ -37,5 +37,14 @@
     "anything about the display GDSC, the DPU, or the grey panel - this image performs no MMIO access",
     "that the scout driver of the reviewed series executes identically (the probe tree differs from the series endpoint in exactly this driver)"
   ],
+  "interpretation_amendment": {
+    "date": "2026-12-06",
+    "status": "measured, mechanism failed",
+    "run": "docs/bringup/ladder-20261206T055323Z.json (image 32e14a3f confirmed by --confirm-sha256)",
+    "measured": "left fastboot at +10.766 s, no return within the 130.083 s window (107 samples, away_s null); operator reports a constant grey panel",
+    "reading": "the third predicted row: the reset mechanism is unavailable or ineffective. onyx.dsc links ArmPsciResetSystemLib (line 211-212), so EfiResetCold is a PSCI SYSTEM_RESET SMC; a hang inside it would have been watchdog-reset within the window, so the SMC returned without resetting and the boot continued into the menu path",
+    "consequence": "the explicit-reset timing channel is dead; replacement probes use the armed watchdog itself as the terminal action (deliberate hang or fault at scout time resets to Android, as 0030 demonstrated)",
+    "does_not_establish": "whether the scout driver dispatched in this run - a dispatch failure and a no-op reset produce the identical host-side observation here, which is exactly the ambiguity the replacement control (dead-loop terminal action) is built to remove"
+  },
   "boot_command_safety": "fastboot boot only; never fastboot flash"
 }
